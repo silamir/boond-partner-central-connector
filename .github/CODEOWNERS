@@ -37,7 +37,7 @@
 # ---------------------------------------------------------------------------
 # Catch-all — toute modification nécessite une review de l'équipe propriétaire.
 # ---------------------------------------------------------------------------
-*   @silamir/admin
+*   @silamir/boond-cosell
 
 # ---------------------------------------------------------------------------
 # Exemples — décommenter et adapter pour séparer la gouvernance par domaine.
