@@ -1,0 +1,47 @@
+name: Release-please
+
+# Crée / met à jour une PR de release qui agrège les Conventional Commits
+# arrivés sur main depuis la dernière release. Quand on merge cette PR :
+#   - un tag SemVer est créé (vX.Y.Z)
+#   - une release GitHub est publiée avec les release notes
+#   - le CHANGELOG.md est mis à jour
+#   - .release-please-manifest.json est bumpé
+#
+# Déclenchement MANUEL uniquement : on lance le workflow depuis l'onglet
+# Actions (ou `gh workflow run release-please`) quand on souhaite préparer
+# une release. Cela évite qu'une release PR s'ouvre / se mette à jour à
+# chaque push sur main.
+#
+# Doc : https://github.com/googleapis/release-please-action
+#
+# ⚠️  Limitation GITHUB_TOKEN :
+# Les PRs créées par GITHUB_TOKEN ne déclenchent PAS les autres workflows
+# (pre-commit, gitleaks, etc.). Pour activer la CI sur la release PR :
+#   1. créer un Personal Access Token (fine-grained, scope contents+PR)
+#      ou une GitHub App
+#   2. l'ajouter en secret `RELEASE_PLEASE_TOKEN`
+#   3. décommenter le `token:` ci-dessous
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  release-please:
+    name: Release-please
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run release-please
+        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        with:
+          config-file: .release-please-config.json
+          manifest-file: .release-please-manifest.json
+          # token: ${{ secrets.RELEASE_PLEASE_TOKEN }}

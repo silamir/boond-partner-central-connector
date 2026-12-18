@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Vulnérabilité de sécurité
+    url: mailto:security@silamir.com
+    about: Merci de signaler les failles en privé, pas dans une issue publique.

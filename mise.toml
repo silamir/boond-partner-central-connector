@@ -1,0 +1,50 @@
+# mise.toml — pin de version pour les runtimes et outils du projet.
+#
+# mise (ex-rtx) est un gestionnaire de versions polyglotte successeur d'asdf.
+# Une seule installation gère Python, Node, Go, Ruby, Terraform, kubectl, etc.
+#
+# Installation locale (une seule fois sur ta machine) :
+#   curl https://mise.run | sh
+#   # puis dans le shell rc (zshrc/bashrc) :
+#   #   eval "$(mise activate zsh)"
+#
+# Utilisation dans ce projet :
+#   mise install     # installe toutes les versions listées ci-dessous
+#   mise ls          # liste l'état
+#   mise upgrade     # bump dans les contraintes définies
+#
+# Sur la CI ce fichier est consommé par jdx/mise-action (cf .github/workflows/).
+# Versions = source de vérité unique pour local + CI.
+#
+# Doc : https://mise.jdx.dev
+
+[tools]
+# --- Runtimes actifs (utilisés par la CI de ce template) ----------------
+python = "3.14"
+node   = "24"   # LTS jusqu'au 2028-04-30. Node 26 devient LTS le 2026-10-28.
+
+# --- Exemples à décommenter selon le projet -----------------------------
+# go        = "1.27"
+# ruby      = "3.4"
+# rust      = "1.95"
+# java      = "25"   # JDK 25 LTS (Sept 2025) ; JDK 21 toujours en premier support
+# bun       = "1.3"
+# deno      = "2.7"
+
+# --- Outils d'infra / DevOps (gérés aussi par mise) ---------------------
+# terraform = "1.15"  # HashiCorp BSL — pour la version OSS, voir OpenTofu
+# kubectl   = "1.36"
+# helm      = "4.2"   # ⚠️ Breaking depuis v3 (OCI, lookup, flags dépréciés)
+#                     # Pinner "3" si vos charts ciblent encore Helm 3.
+# kustomize = "5.8"
+# hadolint  = "2.14"
+# shellcheck = "0.11"
+
+# [env]
+# Variables d'environnement chargées automatiquement à l'entrée du dossier.
+# ⚠️  AUCUN SECRET ICI — gitleaks scanne ce fichier. Mettre les secrets
+# dans .env (gitignoré). Exemple non-secret :
+# PROJECT_NAME = "mon-projet"
+
+# [settings]
+# experimental = true   # active les features récentes (tasks, etc.)

@@ -1,0 +1,52 @@
+name: Titre de PR
+
+# Vérifie que le titre de la pull request suit Conventional Commits.
+#
+# commitlint (commitlint.yml) vérifie les commits de la branche, pas le titre.
+# Or après une fusion par squash, c'est le titre qui devient l'unique message
+# de commit sur main — et qui nourrit release-please.
+#
+# Le motif reprend celui du ruleset « Conventional Commits sur main », durci :
+# portée sans espace, une seule espace après « : », pas de point final, 100
+# caractères au plus (header-max-length de commitlint.config.cjs).
+#
+# Pas d'action tierce (amannn/action-semantic-pull-request) : six lignes de
+# shell, aucune permission, aucun checkout.
+#
+# Convention : https://github.com/silamir/silamir/wiki/Compliance-Controle-pr-title-lint
+
+on:
+  pull_request:
+    # `edited` relance le contrôle quand on corrige le titre ; `synchronize`
+    # le rejoue sur chaque nouveau commit, condition d'un contrôle exigé.
+    types: [opened, edited, reopened, synchronize]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  titre:
+    name: Titre de PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Vérifier le titre (Conventional Commits)
+        env:
+          # Jamais `${{ … }}` directement dans le script : le titre est écrit
+          # par l'auteur de la PR, ce serait une injection de commande.
+          TITRE: ${{ github.event.pull_request.title }}
+        run: |
+          types='build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test'
+          motif="^($types)(\([a-zA-Z0-9._/-]+\))?!?: [^ ](.*[^. ])?\$"
+          if (( ${#TITRE} > 100 )); then
+            echo "::error title=Titre de PR trop long::${#TITRE} caractères, 100 au maximum."
+            exit 1
+          fi
+          if [[ ! "$TITRE" =~ $motif ]]; then
+            echo "::error title=Titre de PR non conforme::Attendu « type(portée): description »."
+            echo "Exemple : fix(api): corriger la pagination"
+            exit 1
+          fi

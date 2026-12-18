@@ -1,0 +1,47 @@
+name: Sync labels
+
+# Synchronise les labels du dépôt avec .github/labels.yml.
+# Tout label présent sur le repo mais absent du fichier est SUPPRIMÉ
+# (delete-other-labels: true) → garantit que les labels restent uniformes
+# avec le standard Silamir.
+#
+# ⚠️  Conséquence : tout label dont un OUTIL a besoin doit figurer dans
+#     labels.yml, sinon ce workflow le supprime. C'est le cas des labels
+#     « autorelease: pending » / « autorelease: tagged » de release-please,
+#     sans lesquels une PR de release mergée n'est plus taggée.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/labels.yml
+      - .github/workflows/label-sync.yml
+  workflow_dispatch:
+
+# Pas de cancel-in-progress : ce workflow mute l'état du dépôt (création /
+# suppression de labels), un run interrompu à mi-chemin laisserait les
+# labels dans un état partiel.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  sync:
+    name: Apply labels.yml
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Ne pas laisser le token dans .git/config (zizmor:artipacked).
+          persist-credentials: false
+
+      - name: Sync repository labels
+        uses: EndBug/label-sync@52074158190acb45f3077f9099fea818aa43f97a # v2.3.3
+        with:
+          config-file: .github/labels.yml
+          delete-other-labels: true

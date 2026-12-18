@@ -1,0 +1,65 @@
+name: Dependency Review
+
+# Compare les manifests de dépendances avant/après une PR et bloque le merge
+# si la PR introduit une dépendance avec une vulnérabilité connue (GHSA).
+#
+# Doc : https://github.com/actions/dependency-review-action
+#
+# Prérequis : l'API "Dependency Graph" GitHub. Gratuite sur repos publics ;
+# sur repos privés/internes, dependency review relève de **GitHub Code
+# Security** — depuis avril 2025, GitHub Advanced Security est scindé en deux
+# produits (Code Security et Secret Protection), achetables séparément et au
+# metering sur le plan Team. Il n'est donc plus nécessaire de prendre GHAS en
+# entier pour activer ce workflow sur un dépôt privé.
+#
+# Le job est skippé proprement tant que Code Security n'est pas activé (un
+# status check "skipped" est considéré comme un succès par les rulesets).
+
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write # pour le résumé en commentaire
+
+jobs:
+  review:
+    name: Dependency review
+    runs-on: ubuntu-latest
+    # Gratuit sur dépôt public. Sur privé/interne, dependency review relève de
+    # GitHub Code Security : une fois le produit activé sur le dépôt, poser
+    #   gh variable set CODE_SECURITY_ENABLED --body true
+    # Sans cela le job se skippe (un check « skipped » est traité comme un
+    # succès par les rulesets), au lieu d'échouer à chaque PR.
+    if: >-
+      github.event.repository.visibility == 'public' ||
+      vars.CODE_SECURITY_ENABLED == 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Ne pas laisser le token dans .git/config (zizmor:artipacked).
+          persist-credentials: false
+
+      - name: Review dependencies
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          # Bloque la PR si une dépendance ajoutée a une vuln >= "high".
+          # Modifier en "moderate" pour être plus strict, "critical" plus laxiste.
+          fail-on-severity: high
+
+          # Ignorer les vulns en deps de dev (tests, lint…) — moins critique
+          # car non shippées en prod. Mettre à "" pour fail sur toutes.
+          fail-on-scopes: runtime
+
+          # Résumé synthétique posté en commentaire de PR.
+          comment-summary-in-pr: on-failure
+
+          # Licences : décommenter pour faire respecter une politique.
+          # allow-licenses: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC
+          # deny-licenses: GPL-2.0, GPL-3.0, AGPL-3.0

@@ -1,0 +1,61 @@
+name: Qlty checks
+
+# Lance Qlty CLI (linters multi-langages + smells) sur chaque PR contre main.
+#
+# - Sur PR : analyse différentielle (uniquement les fichiers changés).
+# - Sur push main : analyse complète, sert de baseline pour Qlty Cloud.
+#
+# Pour la couverture de tests, voir le workflow `qlty-coverage.yml` séparé.
+#
+# Doc :
+#   - CLI       : https://docs.qlty.sh
+#   - Action    : https://github.com/qltysh/qlty-action
+#   - Qlty Cloud (recommandé pour les commentaires de PR) : https://qlty.sh
+#
+# Si l'organisation Silamir est connectée à Qlty Cloud via la GitHub App,
+# ce workflow CLI fait double-emploi avec les checks Qlty Cloud. Dans ce
+# cas, on peut le désactiver et laisser la GitHub App piloter les checks.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qlty-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qlty-check:
+    name: Qlty check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Historique complet : qlty calcule un diff vs la base de la PR.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Qlty CLI
+        uses: qltysh/qlty-action/install@56bee2d751c94b7bd8de22f64c9b5f398048e13f # v2.8.1
+
+      - name: Run qlty check
+        run: |
+          # Sur PR : analyse uniquement les fichiers changés.
+          # Sur push main : analyse complète.
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            qlty check --no-fail
+          else
+            qlty check --all --no-fail
+          fi
+
+      - name: Run qlty smells (info-only)
+        # Les smells sont publiés en information mais ne font pas échouer
+        # la CI. On les surveille via Qlty Cloud (tendance dans le temps).
+        run: qlty smells --all || true

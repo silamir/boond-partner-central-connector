@@ -1,0 +1,36 @@
+# <type>(<scope>): <sujet>     ← max 100 caractères en tout
+#
+# ─── Conventional Commits ───────────────────────────────────────────────
+# Format     : <type>(<scope>): <sujet>
+# Sujet      : impératif, minuscule, sans point final.
+# Spec       : https://www.conventionalcommits.org/fr/v1.0.0/
+#
+# Types autorisés :
+#   feat      → nouvelle fonctionnalité     (bump minor)
+#   fix       → correction de bug           (bump patch)
+#   docs      → documentation uniquement
+#   style     → formatage (pas de code)
+#   refactor  → refactoring sans effet fonctionnel
+#   perf      → amélioration de performance (bump patch)
+#   test      → ajout / modification de tests
+#   build     → système de build ou dépendances
+#   ci        → configuration CI / GitHub Actions
+#   chore     → autre maintenance / outillage
+#   revert    → revert d'un commit précédent
+#
+# Ajouter "!" après le type/scope pour un BREAKING CHANGE (bump major).
+# Exemple : feat(api)!: drop /v1 endpoint
+#
+# ─── Corps (optionnel) ──────────────────────────────────────────────────
+# Une ligne vide après le sujet, puis explication du POURQUOI (pas du
+# quoi : le diff dit déjà le quoi). Wrap à 72 caractères.
+#
+# ─── Footer (optionnel) ─────────────────────────────────────────────────
+#   BREAKING CHANGE: <description du changement cassant>
+#   Closes #123
+#   Refs   #456
+#
+# ─── Vérification ───────────────────────────────────────────────────────
+# Ton message sera validé par commitlint en pre-commit (hook commit-msg)
+# et en CI. Lance ./scripts/setup-git.sh une fois pour activer ce
+# template + les alias `git feat`, `git fix`, `git docs`, etc.

@@ -1,0 +1,158 @@
+# Labels standards Silamir, synchronisés via .github/workflows/label-sync.yml.
+#
+# ⚠️  Les couleurs DOIVENT rester entre guillemets. label-sync parse ce fichier
+#     avec js-yaml (YAML 1.2), où `5319e7` est une notation scientifique et
+#     `008672` un entier : non quotées, l'action rejette tout le fichier avec
+#     « .color should be a string (received: number) » et AUCUN label n'est
+#     synchronisé. C'est ce qui s'est produit de mai à août 2026.
+# Toute modification de ce fichier sur main déclenche un sync automatique.
+# Les labels présents sur le repo mais absents d'ici sont SUPPRIMÉS.
+
+# --- Type de changement --------------------------------------------------
+- name: bug
+  color: "d73a4a"
+  description: Quelque chose ne fonctionne pas
+
+- name: enhancement
+  color: "a2eeef"
+  description: Nouvelle fonctionnalité ou amélioration
+
+- name: documentation
+  color: "0075ca"
+  description: Documentation à créer ou améliorer
+
+- name: refactor
+  color: "cfd3d7"
+  description: Réorganisation du code sans changement fonctionnel
+
+- name: performance
+  color: "fbca04"
+  description: Amélioration de performance
+
+- name: test
+  color: "c2e0c6"
+  description: Ajout ou amélioration de tests
+
+- name: chore
+  color: "ededed"
+  description: Tâche de maintenance ou outillage
+
+# --- Cycle de vie --------------------------------------------------------
+- name: triage
+  color: "5319e7"
+  description: À examiner par l'équipe
+
+- name: needs-info
+  color: "fef2c0"
+  description: Informations complémentaires requises
+
+- name: blocked
+  color: "b60205"
+  description: Bloqué par une dépendance externe
+
+- name: duplicate
+  color: "cfd3d7"
+  description: Issue / PR doublon
+
+- name: invalid
+  color: "e4e669"
+  description: Non pertinent
+
+- name: wontfix
+  color: "ffffff"
+  description: Ne sera pas traité
+
+- name: stale
+  color: "c5def5"
+  description: Inactif depuis longtemps
+
+# --- Priorité ------------------------------------------------------------
+- name: priority/critical
+  color: "b60205"
+  description: Bloquant, traiter immédiatement
+
+- name: priority/high
+  color: "d93f0b"
+  description: Forte priorité
+
+- name: priority/medium
+  color: "fbca04"
+  description: Priorité standard
+
+- name: priority/low
+  color: "0e8a16"
+  description: À traiter quand possible
+
+# --- SemVer (utilisé par release-please) ---------------------------------
+- name: release/major
+  color: "b60205"
+  description: Breaking change — bump majeur
+
+- name: release/minor
+  color: "d93f0b"
+  description: Nouvelle feature — bump mineur
+
+- name: release/patch
+  color: "fbca04"
+  description: Bug fix — bump patch
+
+# --- release-please (NE PAS SUPPRIMER) -----------------------------------
+# release-please s'appuie sur ces labels pour retrouver la PR de release
+# mergée et la tagger. Comme label-sync tourne avec delete-other-labels,
+# les omettre ici les ferait supprimer et casserait la release.
+# Doc : https://github.com/googleapis/release-please/blob/main/docs/cli.md
+- name: "autorelease: pending"
+  color: "ededed"
+  description: PR de release ouverte, en attente de merge (release-please)
+
+- name: "autorelease: tagged"
+  color: "0e8a16"
+  description: Release taguée et publiée (release-please)
+
+# --- Domaine -------------------------------------------------------------
+- name: area/ci
+  color: "1d76db"
+  description: CI / GitHub Actions
+
+- name: area/security
+  color: "ee0701"
+  description: Sécurité
+
+- name: area/docs
+  color: "0075ca"
+  description: Documentation
+
+- name: area/deps
+  color: "006b75"
+  description: Dépendances
+
+# --- Écosystèmes (utilisés par Dependabot) -------------------------------
+- name: dependencies
+  color: "0366d6"
+  description: Mise à jour de dépendances
+
+- name: javascript
+  color: "f7df1e"
+  description: Écosystème JavaScript / TypeScript
+
+- name: python
+  color: "3572a5"
+  description: Écosystème Python
+
+- name: github-actions
+  color: "2088ff"
+  description: GitHub Actions
+
+# --- Sécurité ------------------------------------------------------------
+- name: security
+  color: "ee0701"
+  description: Vulnérabilité ou question de sécurité
+
+# --- Communauté ----------------------------------------------------------
+- name: good first issue
+  color: "7057ff"
+  description: Bonne issue pour démarrer dans le projet
+
+- name: help wanted
+  color: "008672"
+  description: De l'aide externe est la bienvenue

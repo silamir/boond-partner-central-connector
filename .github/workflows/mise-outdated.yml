@@ -1,0 +1,120 @@
+name: mise outdated
+
+# Surveille les versions de runtimes épinglées dans mise.toml.
+#
+# Dependabot ne supporte pas mise : sans ce workflow, python/node/go/terraform
+# et compagnie dérivent silencieusement — c'est le seul angle mort de
+# dependabot.yml. Le workflow n'ouvre PAS de PR (mise.toml pilote aussi les
+# versions locales des développeurs, un bump mérite une décision) : il tient à
+# jour une issue unique récapitulative.
+#
+# Cadence mensuelle : les runtimes bougent de quelques fois par an, une
+# vérification hebdomadaire ne produirait que du bruit.
+#
+# Doc : https://mise.jdx.dev/cli/outdated.html
+
+on:
+  schedule:
+    - cron: "0 6 1 * *" # 1er du mois, 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  ISSUE_TITLE: "Runtimes mise.toml à mettre à jour"
+
+jobs:
+  outdated:
+    name: Check mise.toml
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # install: false — on veut mise pour interroger les versions disponibles,
+      # pas installer Python et Node (plusieurs minutes pour rien).
+      - name: Setup mise
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install: false
+
+      # --bump compare aux dernières versions existantes, pas seulement à
+      # celles qui satisfont la contrainte : avec `node = "24"`, le défaut ne
+      # verrait jamais la 26.
+      #
+      # Attention au filtre : `mise outdated` liste AUSSI les outils à jour
+      # (ils apparaissent avec `bump: null`). Tester « la sortie est non vide »
+      # signalerait une dérive à chaque exécution. Le seul signal fiable est
+      # `.bump != null`.
+      - name: Collect outdated runtimes
+        id: outdated
+        run: |
+          set -euo pipefail
+          mise outdated --bump --json > outdated.json
+          jq '.' outdated.json
+          COUNT=$(jq '[.[] | select(.bump != null)] | length' outdated.json)
+          echo "count=${COUNT}" >> "$GITHUB_OUTPUT"
+          echo "${COUNT} runtime(s) en retard."
+
+      - name: Open or update the tracking issue
+        if: steps.outdated.outputs.count != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          RUN_URL="${GITHUB_SERVER_URL}/${REPO}/actions/runs/${GITHUB_RUN_ID}"
+          {
+            echo "\`mise outdated --bump\` signale des runtimes en retard."
+            echo
+            echo "| Outil | Épinglé | Disponible | Dernière |"
+            echo "|---|---|---|---|"
+            ROW='to_entries[]
+              | select(.value.bump != null)
+              | "| `\(.key)` | \(.value.requested)"
+                + " | **\(.value.bump)** | \(.value.latest) |"'
+            jq -r "$ROW" outdated.json
+            echo
+            echo "Un bump de \`mise.toml\` change aussi les versions locales des"
+            echo "développeurs : vérifier la compatibilité avant de pousser, puis"
+            echo "ouvrir une PR \`build(deps): bump <outil> to <version>\`."
+            echo
+            echo "Relevé du $(date -u '+%Y-%m-%d') — [run](${RUN_URL})"
+          } > body.md
+          cat body.md
+
+          EXISTING=$(gh issue list --repo "$REPO" --state open \
+            --search "\"$ISSUE_TITLE\" in:title" --json number,title \
+            --jq "[.[] | select(.title == \"$ISSUE_TITLE\")][0].number // empty")
+
+          if [ -n "$EXISTING" ]; then
+            gh issue edit "$EXISTING" --repo "$REPO" --body-file body.md
+            echo "Issue #${EXISTING} mise à jour."
+          else
+            gh issue create --repo "$REPO" --title "$ISSUE_TITLE" \
+              --body-file body.md --label dependencies --label area/deps
+          fi
+
+      - name: Close the tracking issue when nothing is outdated
+        if: steps.outdated.outputs.count == '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          EXISTING=$(gh issue list --repo "$REPO" --state open \
+            --search "\"$ISSUE_TITLE\" in:title" --json number,title \
+            --jq "[.[] | select(.title == \"$ISSUE_TITLE\")][0].number // empty")
+          if [ -n "$EXISTING" ]; then
+            gh issue close "$EXISTING" --repo "$REPO" \
+              --comment "Plus aucun runtime en retard — refermée automatiquement."
+          else
+            echo "Rien en retard, aucune issue ouverte."
+          fi

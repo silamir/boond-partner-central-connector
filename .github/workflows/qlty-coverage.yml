@@ -1,0 +1,84 @@
+name: Qlty coverage
+
+# Publication de la couverture de tests vers Qlty Cloud.
+#
+# ⚠️  CE WORKFLOW EST UN SQUELETTE — il faut l'activer par projet :
+#   1. Connecter le repo à Qlty Cloud : https://qlty.sh/gh/silamir
+#   2. Adapter la section « Run tests with coverage » à la stack du projet
+#      (pytest --cov, jest --coverage, go test -coverprofile, etc.)
+#   3. Vérifier que le chemin du rapport (`files:` ci-dessous) correspond
+#   4. Vérifier que la branch protection requiert le check « Qlty coverage »
+#
+# Authentification : OIDC (recommandé, sans secret à gérer).
+# Alternative : créer un token de workspace dans Qlty Cloud, l'ajouter en
+# secret `QLTY_COVERAGE_TOKEN`, et remplacer `oidc: true` par
+# `token: ${{ secrets.QLTY_COVERAGE_TOKEN }}`.
+#
+# Doc : https://docs.qlty.sh/coverage
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# OIDC requiert id-token: write
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coverage:
+    name: Publish coverage
+    runs-on: ubuntu-latest
+    # ⚠️  Désactivé tant que le projet n'a pas de tests configurés.
+    # Retirer cette ligne `if:` une fois la stack de test choisie.
+    if: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # ────── À ADAPTER PAR PROJET ──────────────────────────────────────────
+      #
+      # Exemple Python (pytest + coverage.py) :
+      #
+      # - uses: jdx/mise-action@3c2e0cf82a5b2e5249f0d3635a4d83d0ae861518 # v4.2.5
+      # - run: |
+      #     pip install -e ".[test]"
+      #     pytest --cov --cov-report=lcov:coverage/lcov.info
+      #
+      # Exemple Node (jest) :
+      #
+      # - uses: jdx/mise-action@3c2e0cf82a5b2e5249f0d3635a4d83d0ae861518 # v4.2.5
+      # - run: |
+      #     npm ci
+      #     npx jest --coverage --coverageReporters=lcov
+      #
+      # Exemple Go :
+      #
+      # - uses: jdx/mise-action@3c2e0cf82a5b2e5249f0d3635a4d83d0ae861518 # v4.2.5
+      # - run: |
+      #     go test ./... -coverprofile=coverage/coverage.out
+      #
+      # ──────────────────────────────────────────────────────────────────────
+
+      - name: Run tests with coverage
+        run: |
+          echo "TODO: remplacer par la commande de test du projet"
+          mkdir -p coverage
+          touch coverage/lcov.info
+
+      - name: Publish coverage to Qlty Cloud
+        uses: qltysh/qlty-action/coverage@56bee2d751c94b7bd8de22f64c9b5f398048e13f # v2.8.1
+        with:
+          oidc: true
+          files: coverage/lcov.info
+          # format: lcov | cobertura | jacoco | simplecov | clover | coverprofile
+          # Pour OIDC : aucun secret nécessaire.
+          # Pour token : token: ${{ secrets.QLTY_COVERAGE_TOKEN }}

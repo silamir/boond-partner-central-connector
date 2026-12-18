@@ -1,0 +1,59 @@
+# CODEOWNERS — reviewers auto-assignés en fonction des chemins modifiés.
+# Doc : https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+#
+# Format : <pattern>  <owner1> <owner2> …
+# Inventaire de l'outillage du dépôt : ../docs/OUTILS.md
+# La DERNIÈRE règle qui matche un fichier l'emporte (pas la première).
+#
+# ⚠️  À l'initialisation d'un nouveau projet à partir de ce template,
+#     REMPLACEZ @silamir/admin par l'équipe réelle du projet, et donnez-lui
+#     un accès en écriture au nouveau dépôt (voir plus bas). Tant que ce n'est
+#     pas fait, le nouveau dépôt hérite d'un propriétaire qui n'a pas accès
+#     chez lui : GitHub ignore alors l'entrée en silence.
+#
+# ── Le propriétaire doit être une ÉQUIPE, pas une personne ──────────────────
+#
+# GitHub accepte aussi un compte (@user) ou une adresse de courriel vérifiée.
+# La règle chez Silamir est l'équipe : elle survit aux départs, apparaît dans
+# les revues d'accès de l'organisation, et n'immobilise pas une PR le temps
+# d'un congé.
+#
+# ── Trois conditions, sans lesquelles l'entrée est ignorée sans message ─────
+#
+#   1. L'équipe EXISTE. https://github.com/orgs/silamir/teams
+#   2. Elle a un accès en ÉCRITURE **explicite** au dépôt. L'accès individuel
+#      de ses membres ne suffit pas — c'est celui de l'équipe qui compte.
+#      Settings → Collaborators and teams → Add teams → rôle « Write ».
+#   3. Elle est VISIBLE (« closed »), et non « secret ».
+#
+# Vérification en une commande, avant de compter sur ce fichier :
+#   gh api repos/silamir/<depot>/codeowners/errors
+# `{"errors": []}` signifie que les propriétaires sont reconnus. Toute autre
+# réponse liste les lignes fautives et la correction à faire.
+#
+# Ce fichier est contrôlé par le robot de conformité :
+# https://github.com/silamir/silamir/wiki/Compliance-Controle-codeowners-valide
+
+# ---------------------------------------------------------------------------
+# Catch-all — toute modification nécessite une review de l'équipe propriétaire.
+# ---------------------------------------------------------------------------
+*   @silamir/admin
+
+# ---------------------------------------------------------------------------
+# Exemples — décommenter et adapter pour séparer la gouvernance par domaine.
+# Les équipes citées ici sont des exemples : vérifiez qu'elles existent et
+# qu'elles ont l'accès en écriture avant de les utiliser.
+# ---------------------------------------------------------------------------
+# CI / supply-chain : changements à scruter de près
+# /.github/workflows/        @silamir/admin
+# /.pre-commit-config.yaml   @silamir/admin
+# /.gitleaks.toml            @silamir/admin
+
+# Documents légaux / sécurité
+# /LICENSE                   @silamir/admin
+# /SECURITY.md               @silamir/admin
+# /CODE_OF_CONDUCT.md        @silamir/admin
+
+# Documentation produit
+# /docs/                     @silamir/admin
+# /README.md                 @silamir/admin

@@ -1,0 +1,104 @@
+# Dependabot — mises à jour de dépendances.
+#
+# Doc : https://docs.github.com/en/code-security/reference/supply-chain-security
+#       /dependabot-options-reference
+#
+# Cooldown : depuis juillet 2026, Dependabot applique par défaut un délai de
+# 3 jours avant de proposer une version fraîchement publiée (protection contre
+# un paquet compromis publié puis retiré). Ce délai ne s'applique PAS aux
+# mises à jour de sécurité. Il est ajustable par écosystème via `cooldown:`.
+version: 2
+updates:
+  # --- GitHub Actions ----------------------------------------------------
+  # Les actions sont épinglées par SHA : Dependabot sait les bumper en
+  # conservant le commentaire de version en fin de ligne.
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Paris
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: ci
+      include: scope
+    labels:
+      - dependencies
+      - github-actions
+    groups:
+      # Une seule PR pour tous les bumps mineurs / patch, afin de réduire
+      # le bruit. Les majeures restent en PR séparées pour être revues.
+      actions-minor:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  # --- Hooks pre-commit --------------------------------------------------
+  # Dependabot met à jour les `rev:` de .pre-commit-config.yaml. Sans cela,
+  # les revs dérivent silencieusement (c'est ce qui s'est produit : markdownlint
+  # et editorconfig-checker avaient plusieurs versions de retard).
+  - package-ecosystem: pre-commit
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Paris
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: ci
+      include: scope
+    labels:
+      - dependencies
+      - area/ci
+
+  # --- Écosystèmes applicatifs ------------------------------------------
+  #
+  # Décommenter ceux dont le projet a réellement un manifeste. Déclarer un
+  # écosystème sans manifeste correspondant ne sert à rien.
+  #
+  # Écosystèmes supportés (liste non exhaustive) : bun, bundler, cargo,
+  # composer, conda, deno, devcontainers, docker, docker-compose, dotnet-sdk,
+  # gomod, gradle, helm, maven, npm, nuget, opentofu, pip, pub, rust-toolchain,
+  # swift, terraform, uv.
+  #
+  # ⚠️  mise n'est pas supporté par Dependabot. C'est le seul angle mort de ce
+  #     fichier, couvert par le workflow .github/workflows/mise-outdated.yml,
+  #     qui tient à jour une issue récapitulative une fois par mois.
+  #
+  # - package-ecosystem: npm
+  #   directory: "/"
+  #   schedule:
+  #     interval: weekly
+  #     day: monday
+  #     time: "06:00"
+  #     timezone: Europe/Paris
+  #   open-pull-requests-limit: 10
+  #   commit-message:
+  #     prefix: build
+  #     prefix-development: chore
+  #     include: scope
+  #   labels:
+  #     - dependencies
+  #     - javascript
+  #   groups:
+  #     dev-dependencies:
+  #       dependency-type: development
+  #
+  # - package-ecosystem: uv        # ou `pip` selon l'outil du projet
+  #   directory: "/"
+  #   schedule:
+  #     interval: weekly
+  #     day: monday
+  #     time: "06:00"
+  #     timezone: Europe/Paris
+  #   open-pull-requests-limit: 10
+  #   commit-message:
+  #     prefix: build
+  #     include: scope
+  #   labels:
+  #     - dependencies
+  #     - python

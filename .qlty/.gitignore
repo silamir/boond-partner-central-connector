@@ -1,0 +1,5 @@
+# Cache et artefacts qlty — ne pas versionner.
+# Seuls qlty.toml et ce fichier sont suivis par git.
+*
+!.gitignore
+!qlty.toml

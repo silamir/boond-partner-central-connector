@@ -1,0 +1,88 @@
+name: Scorecard supply-chain security
+
+# OpenSSF Scorecard évalue ~18 critères d'hygiène (branch protection,
+# pinning des actions, gestion des dépendances, signatures, etc.) et publie
+# le résultat dans :
+#   - l'onglet "Security > Code scanning" du dépôt (public OU privé avec GHAS)
+#   - le dashboard public https://scorecard.dev (uniquement pour les repos publics)
+#
+# Doc : https://github.com/ossf/scorecard-action
+#
+# Pré-requis côté repo :
+#   - branche par défaut = main
+#   - un ruleset actif sur main (sinon le check `Branch-Protection` sera bas)
+#
+# ⚠️  DÉPÔTS PRIVÉS
+# Scorecard interroge l'API GraphQL de GitHub, à laquelle le GITHUB_TOKEN
+# par défaut n'a pas accès sur un dépôt privé : le job échoue alors avec
+# « githubv4.Query: Resource not accessible by integration » — à chaque
+# exécution du cron, indéfiniment.
+# Le job est donc conditionné : il ne tourne que sur un dépôt public, ou si
+# la variable de dépôt SCORECARD_ENABLED vaut « true », auquel cas il faut
+# aussi fournir un PAT dans le secret SCORECARD_TOKEN :
+#
+#   gh variable set SCORECARD_ENABLED --body true
+#   gh secret   set SCORECARD_TOKEN   --body "<PAT classique, scope repo>"
+
+on:
+  branch_protection_rule:
+  schedule:
+    - cron: "0 6 * * 1" # Lundi 06:00 UTC
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: read-all
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  analysis:
+    name: Scorecard analysis
+    runs-on: ubuntu-latest
+    # Cf. l'avertissement « DÉPÔTS PRIVÉS » en tête de fichier.
+    if: >-
+      github.event.repository.visibility == 'public' ||
+      vars.SCORECARD_ENABLED == 'true'
+    permissions:
+      security-events: write # upload SARIF dans GitHub code scanning
+      id-token: write # publication signée sur scorecard.dev (repos publics)
+      contents: read
+      actions: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Scorecard
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          # Sur dépôt privé, GITHUB_TOKEN ne suffit pas (cf. en-tête).
+          repo_token: ${{ secrets.SCORECARD_TOKEN || github.token }}
+          # publication sur scorecard.dev uniquement pour les repos publics
+          publish_results: ${{ github.event.repository.visibility == 'public' }}
+
+      - name: Upload SARIF as artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scorecard-sarif
+          path: results.sarif
+          retention-days: 14
+
+      # L'ingestion SARIF n'est gratuite que sur les repos publics. Sur
+      # privé/interne elle relève de GitHub Code Security. Une fois le produit
+      # activé sur le dépôt :
+      #   gh variable set CODE_SECURITY_ENABLED --body true
+      - name: Upload SARIF to GitHub Security
+        if: >-
+          github.event.repository.visibility == 'public' ||
+          vars.CODE_SECURITY_ENABLED == 'true'
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4
+        with:
+          sarif_file: results.sarif

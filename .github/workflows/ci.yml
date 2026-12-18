@@ -1,0 +1,53 @@
+name: CI
+
+# Exécute tous les hooks pre-commit sur l'ensemble du repo.
+#
+# On n'utilise pas pre-commit/action : cette action est déclarée en
+# « maintenance-only mode » par ses auteurs (dernière release en 2024) et
+# n'apporte que l'installation + le cache, que l'on fait ici en deux étapes.
+# Une action tierce de moins dans la chaîne d'approvisionnement.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Version épinglée pour que local et CI exécutent le même pre-commit.
+  PRE_COMMIT_VERSION: "4.6.2"
+
+jobs:
+  pre-commit:
+    name: Pre-commit hooks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          # Ne pas laisser le token dans .git/config : il pourrait fuiter
+          # via un artefact uploadé (cf. zizmor:artipacked).
+          persist-credentials: false
+
+      - name: Setup runtimes from mise.toml
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+
+      - name: Cache pre-commit environments
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
+          restore-keys: pre-commit-${{ runner.os }}-
+
+      - name: Install pre-commit
+        run: pip install "pre-commit==${PRE_COMMIT_VERSION}"
+
+      - name: Run all hooks
+        run: pre-commit run --all-files --show-diff-on-failure --color=always

@@ -1,0 +1,40 @@
+name: Commitlint
+
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  lint:
+    name: Lint PR commits
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          # Ne pas laisser le token dans .git/config (zizmor:artipacked).
+          persist-credentials: false
+
+      - name: Setup runtimes from mise.toml
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+
+      # Versions épinglées : elles doivent rester alignées sur celles utilisées
+      # par le hook pre-commit (alessandrojcm/commitlint-pre-commit-hook), sinon
+      # un commit peut passer en local et échouer en CI (ou l'inverse). Le hook
+      # v9.26.0 embarque @commitlint/cli ^21.1.0.
+      - name: Install commitlint (pinned)
+        run: npm install --no-save @commitlint/cli@21.2.2 @commitlint/config-conventional@21.2.2
+
+      - name: Validate commit messages
+        run: |
+          npx commitlint --verbose \
+            --from="${{ github.event.pull_request.base.sha }}" \
+            --to="${{ github.event.pull_request.head.sha }}"

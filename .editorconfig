@@ -1,0 +1,39 @@
+# EditorConfig is awesome: https://EditorConfig.org
+# Top-most EditorConfig file
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+# Web / data formats commonly use 2-space indent
+[*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,vue,html,css,scss,sass,less,json,jsonc,yml,yaml,toml,md,mdx}]
+indent_size = 2
+
+# Shell scripts: 2-space indent (also honoured by shfmt via editorconfig)
+[*.{sh,bash,zsh}]
+indent_size = 2
+
+# Makefiles must use tabs
+[Makefile]
+indent_style = tab
+
+# Go uses tabs
+[*.go]
+indent_style = tab
+
+# Markdown allows trailing whitespace (line breaks)
+[*.{md,mdx}]
+trim_trailing_whitespace = false
+
+# Batch files use CRLF
+[*.{bat,cmd}]
+end_of_line = crlf
+
+# Legal text with fixed typography — indentation rules do not apply
+[LICENSE]
+indent_size = unset
