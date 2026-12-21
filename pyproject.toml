@@ -1,0 +1,58 @@
+[project]
+name = "boond-partner-central-connector"
+version = "0.1.0"
+description = "Bridge between BoondManager and AWS Partner Central, with an example Claude agent"
+readme = "README.md"
+requires-python = ">=3.13"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+classifiers = [
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3.13",
+    "Typing :: Typed",
+]
+dependencies = [
+    "anthropic[bedrock,mcp]>=2.22.0",
+    "boto3>=1.45.1",
+    "httpx2>=2.18.1",
+    "mcp>=2.3.0",
+]
+
+[project.urls]
+Repository = "https://github.com/silamir/boond-partner-central-connector"
+
+[dependency-groups]
+dev = [
+    "markdown-it-py>=4.0.0",
+    "moto[dynamodb,s3]>=5.2.7",
+    "mypy>=2.5.0",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.7",
+    "types-boto3[dynamodb,partnercentral-benefits,partnercentral-selling,s3]>=1.44.23",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.10,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "boond_partner_central"
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+mypy_path = ["src", "tests", "tests/agent"]
+explicit_package_bases = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "--strict-config"]
+
+[tool.coverage.run]
+source = ["boond_partner_central"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 100

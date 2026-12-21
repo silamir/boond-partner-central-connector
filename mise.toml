@@ -20,7 +20,8 @@
 
 [tools]
 # --- Runtimes actifs (utilisés par la CI de ce template) ----------------
-python = "3.14"
+python = "3.13"   # comme AgentCore Runtime ; garder en phase avec pyproject.toml
+uv     = "0.12.10"  # dépendances Python (uv sync, uv run)
 node   = "24"   # LTS jusqu'au 2028-04-30. Node 26 devient LTS le 2026-10-28.
 
 # --- Exemples à décommenter selon le projet -----------------------------
