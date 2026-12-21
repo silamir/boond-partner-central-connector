@@ -7,7 +7,8 @@ fixed rules (not from Claude). The first status that applies wins:
     its Boond opportunities, or its customer is most likely this company;
 2. ``to_register``: an open Boond opportunity carries the AWS tool
     (``Settings.aws_tool``, "aws" by default) without being declared in ACE
-    (same rule as ``ace_candidates``);
+    (same rule as ``ace_candidates``, plus the declarations validated and not
+    written yet);
 3. ``lead_to_work``: a Partner Central lead is linked to it, or is most
     likely this company, and has not been rejected;
 4. ``no_signal``: an open Boond opportunity, with no AWS component.
@@ -31,6 +32,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
+from functools import partial
 from typing import Any, Final
 
 from boond_partner_central.account_sources import (
@@ -47,7 +49,7 @@ from boond_partner_central.account_sources import (
 )
 from boond_partner_central.ace_candidates import Candidate as AceCandidate
 from boond_partner_central.ace_candidates import undeclared
-from boond_partner_central.mappings import Ref
+from boond_partner_central.mappings import Ref, State
 from boond_partner_central.settings import Settings
 
 
@@ -151,6 +153,13 @@ def _register_action(signals: Signals, today: date) -> str:
     first = signals.to_register[0]
     if first.pending_version is not None:
         return f"Valider dans Boond la déclaration ACE proposée pour « {first.title} »"
+    if first.in_progress is State.CONFIRMING:
+        return f"Confirmer dans Boond l'écriture dans ACE de « {first.title} »"
+    if first.in_progress is State.VALIDATED:
+        return (
+            f"Déclaration de « {first.title} » validée : "
+            "l'agent l'écrit dans ACE à son prochain passage"
+        )
     return f"Déclarer « {first.title} » (Boond {first.opportunity.id}) dans ACE"
 
 
@@ -253,7 +262,8 @@ async def build_account_map(sources: Sources, *, settings: Settings, today: date
     ace, ace_unmapped = await ace_signals(summaries, store, companies, {o.ref: o for o in scoped})
     leads, lead_unmapped = await lead_signals(reader, store, companies)
     aws = [AceCandidate(o.ref, o.title) for o in scoped if o.aws]
-    signals = group(scoped, await asyncio.to_thread(undeclared, store, aws), ace, leads)
+    to_register = await asyncio.to_thread(partial(undeclared, in_progress=True), store, aws)
+    signals = group(scoped, to_register, ace, leads)
     await companies.add(signals)
     accounts = sorted(
         (classify(c, companies.facts[c].name, s, today) for c, s in signals.items() if s),

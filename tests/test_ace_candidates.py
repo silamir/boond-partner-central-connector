@@ -12,8 +12,17 @@ from boond_partner_central.ace_candidates import (
     aws_opportunities,
     aws_tool_ids,
     is_aws_tool,
+    undeclared,
 )
-from boond_partner_central.mappings import Action, MappingStore, Subject, partner_central
+from boond_partner_central.mappings import (
+    Action,
+    Confirmation,
+    MappingStore,
+    State,
+    Subject,
+    boond,
+    partner_central,
+)
 
 if TYPE_CHECKING:
     from types_boto3_dynamodb.service_resource import Table
@@ -160,3 +169,32 @@ def test_a_link_from_another_action_also_counts(boond_api: FakeBoond, store: Map
     store.validate(match, "v1", "boond:action:1")
     store.mark_written(match, "v1", opportunity)
     assert run(ace_candidates(boond_api, store)) == []
+
+
+def test_the_account_map_keeps_a_declaration_in_progress(store: MappingStore) -> None:
+    """Validated or awaiting confirmation: still to declare on the map, never proposed again."""
+    proposed, validated, confirming, refused, failed = (
+        boond("opportunity", ident) for ident in (3001, 3002, 3003, 3004, 3005)
+    )
+    for opportunity in (proposed, validated, confirming, refused, failed):
+        store.propose(Subject(opportunity, Action.OPPORTUNITY_TO_ACE), "v1")
+    for opportunity in (validated, confirming, failed):
+        store.validate(Subject(opportunity, Action.OPPORTUNITY_TO_ACE), "v1", "boond:action:1")
+    store.await_confirmation(
+        Subject(confirming, Action.OPPORTUNITY_TO_ACE),
+        "v1",
+        Confirmation(boond("action", 60), "session-1", ("tooluse_1",), "2026-12-21T10:00:00Z"),
+    )
+    store.refuse(Subject(refused, Action.OPPORTUNITY_TO_ACE), "v1", "boond:action:2")
+    store.mark_error(Subject(failed, Action.OPPORTUNITY_TO_ACE), "v1", "pc_error")
+    candidates = [
+        Candidate(opportunity, str(opportunity.id))
+        for opportunity in (proposed, validated, confirming, refused, failed)
+    ]
+
+    assert undeclared(store, candidates) == [Candidate(proposed, "3001", pending_version="v1")]
+    assert undeclared(store, candidates, in_progress=True) == [
+        Candidate(proposed, "3001", pending_version="v1"),
+        Candidate(validated, "3002", in_progress=State.VALIDATED),
+        Candidate(confirming, "3003", in_progress=State.CONFIRMING),
+    ]

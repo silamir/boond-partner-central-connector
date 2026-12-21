@@ -16,6 +16,13 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+### Corrigé
+
+- Carte des comptes : un compte dont la déclaration ACE est validée, ou attend
+  la confirmation de Partner Central, reste « Opportunité à déclarer » au lieu
+  de sortir de la carte. Sa prochaine action suit la déclaration. La synchro,
+  elle, ne la propose toujours pas une seconde fois.
+
 ## [0.1.0](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.1.0) - 2026-12-21
 
 Première version publique.
