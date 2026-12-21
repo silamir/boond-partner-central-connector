@@ -1,5 +1,8 @@
 # Boond Partner Central Connector
 
+[![Maintainability](https://qlty.sh/badges/e5a7e779-0f43-4510-844c-6958ee0590a1/maintainability.svg)](https://qlty.sh/gh/silamir/projects/boond-partner-central-connector)
+[![Code Coverage](https://qlty.sh/badges/e5a7e779-0f43-4510-844c-6958ee0590a1/coverage.svg)](https://qlty.sh/gh/silamir/projects/boond-partner-central-connector)
+
 Open-source bridge between [BoondManager](https://www.boondmanager.com/) and
 [AWS Partner Central](https://aws.amazon.com/partners/partner-central/) (ACE
 co-selling), with human validation in Boond and an example agent built on
