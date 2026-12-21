@@ -43,7 +43,7 @@ class FakeBoond:
         self.structured_ids = False
         self.created_text: str | None = None
         self.tools = [
-            {"id": "akeron", "isEnabled": True, "value": "Akeron"},
+            {"id": "gcp", "isEnabled": True, "value": "Google Cloud"},
             {"id": "aws", "isEnabled": True, "value": "AWS"},
             {"id": "azure", "isEnabled": True, "value": "Azure"},
         ]
