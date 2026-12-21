@@ -279,6 +279,7 @@ def test_mappings_of_shows_pending_proposals_on_either_side(table: "Table") -> N
         ("opportunity_to_ace", "pc#opportunity#O123", "boond#opportunity#7"),
         ("opportunity_to_ace", "boond#company#7", "pc#opportunity#O123"),
         ("account_mapping", "pc#account#acc-1", "boond#company#42"),
+        ("pipeline_update", "pc#opportunity#O123", "boond#opportunity#7"),
     ],
 )
 def test_a_match_always_starts_from_boond(
@@ -293,6 +294,18 @@ def test_a_match_always_starts_from_boond(
             source_version="v1",
             summary="Même paire, autre sens.",
             match={"target": target, "score": 0.9},
+        )
+
+
+def test_a_pipeline_update_targets_the_ace_opportunity(table: "Table") -> None:
+    propose = by_name(mapping_tools(proposals_for(table, dry_run=True)))["propose"]
+    with pytest.raises(ToolError, match=r"match\.target"):
+        call(
+            propose,
+            action="pipeline_update",
+            source="boond#opportunity#7",
+            source_version="v1",
+            summary="Étape à corriger.",
         )
 
 

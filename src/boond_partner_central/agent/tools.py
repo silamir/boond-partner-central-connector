@@ -234,8 +234,10 @@ async def _ace_draft(proposals: "Proposals", source: Ref, fields: AceFields) -> 
 MATCH_DIRECTIONS: Final = {
     Action.OPPORTUNITY_TO_ACE: (("boond", "opportunity"), ("pc", "opportunity")),
     Action.ACCOUNT_MAPPING: (("boond", "company"), ("pc", "account")),
+    Action.PIPELINE_UPDATE: (("boond", "opportunity"), ("pc", "opportunity")),
 }
-"""Direction of a match: always from Boond, so that a pair has only one proposal."""
+"""Direction of a proposal between two objects: always from Boond, so that a pair has only one
+proposal."""
 
 
 def _check_direction(action: Action, source: Ref, target: Ref) -> None:
@@ -244,7 +246,7 @@ def _check_direction(action: Action, source: Ref, target: Ref) -> None:
     if expected is not None and found != expected:
         (from_system, from_kind), (to_system, to_kind) = expected
         raise ToolError(
-            f"un rapprochement {action.value} part de Boond : source={from_system}#{from_kind}#…"
+            f"la proposition {action.value} part de Boond : source={from_system}#{from_kind}#…"
             f" (avec sa date de modification Boond), match.target={to_system}#{to_kind}#…"
         )
 
@@ -257,6 +259,10 @@ def _draft(action: str, source: str, version: str, summary: str, match: Match | 
     target = parse_ref(match["target"]) if match else None
     if target is not None:
         _check_direction(subject.action, subject.source, target)
+    elif subject.action is Action.PIPELINE_UPDATE:
+        raise ToolError(
+            "pipeline_update demande match.target : l'opportunité ACE à corriger (pc#opportunity#…)"
+        )
     score = match.get("score") if match else None
     return Draft(subject, version, summary, target, score)
 
@@ -417,7 +423,10 @@ def mapping_tools(proposals: Proposals) -> list[BetaAsyncFunctionTool[Any]]:
                 toujours de Boond : opportunity_to_ace de boond#opportunity#…
                 vers pc#opportunity#…, account_mapping de boond#company#… vers
                 pc#account#…. Il n'écrit rien dans ACE : le lien est noté dans
-                la table et dans Boond seulement.
+                la table et dans Boond seulement. Une correction pipeline_update
+                part aussi de Boond : de boond#opportunity#… (avec sa date de
+                modification Boond) vers l'opportunité ACE à corriger,
+                pc#opportunity#….
         """
         draft = _draft(action, source, source_version, summary, match)
         if draft.subject.action is Action.LEAD_TO_BOOND:
