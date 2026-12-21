@@ -14,6 +14,18 @@ Les sections suivantes sont utilisées :
 - **Corrigé** — pour les corrections de bugs.
 - **Sécurité** — en cas de vulnérabilité.
 
+## 0.1.0 (2026-12-21)
+
+
+### Ajouté
+
+* add the Boond to Partner Central bridge and its example agent ([#4](https://github.com/silamir/boond-partner-central-connector/issues/4)) ([cfba353](https://github.com/silamir/boond-partner-central-connector/commit/cfba353e2f47768cb1f8c4287c0808bfdda862ec))
+
+
+### Documentation
+
+* prepare the README for the first release ([#6](https://github.com/silamir/boond-partner-central-connector/issues/6)) ([49c276d](https://github.com/silamir/boond-partner-central-connector/commit/49c276daca87e01d634af69dd9bd9fedfa9903a2))
+
 ## [Non publié]
 
 ### Ajouté
