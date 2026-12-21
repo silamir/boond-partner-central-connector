@@ -25,7 +25,14 @@ from boond_partner_central.account_sources import (
     parse_row,
 )
 from boond_partner_central.boond_records import BoondReadError
-from boond_partner_central.mappings import Action, MappingStore, Subject, boond, partner_central
+from boond_partner_central.mappings import (
+    Action,
+    Confirmation,
+    MappingStore,
+    Subject,
+    boond,
+    partner_central,
+)
 
 if TYPE_CHECKING:
     from types_boto3_dynamodb.service_resource import Table
@@ -231,6 +238,32 @@ def test_a_pending_declaration_is_to_validate(
     altiplano = by_name(build(boond_api, reader, table))["Altiplano Énergie"]
     assert altiplano.next_action == (
         "Valider dans Boond la déclaration ACE proposée pour « Migration vers Amazon Redshift »"
+    )
+
+
+def test_a_declaration_in_progress_stays_to_register(
+    boond_api: FakeBoond, reader: MapReader, table: "Table"
+) -> None:
+    store = MappingStore(table)
+    subject = Subject(boond("opportunity", 2986), Action.OPPORTUNITY_TO_ACE)
+    store.propose(subject, "v1")
+    store.validate(subject, "v1", ACTOR)
+    altiplano = by_name(build(boond_api, reader, table))["Altiplano Énergie"]
+    assert altiplano.status is Status.TO_REGISTER
+    assert altiplano.next_action == (
+        "Déclaration de « Migration vers Amazon Redshift » validée : "
+        "l'agent l'écrit dans ACE à son prochain passage"
+    )
+
+    store.await_confirmation(
+        subject,
+        "v1",
+        Confirmation(boond("action", 60), "session-1", ("tooluse_1",), "2026-12-21T10:00:00Z"),
+    )
+    altiplano = by_name(build(boond_api, reader, table))["Altiplano Énergie"]
+    assert altiplano.status is Status.TO_REGISTER
+    assert altiplano.next_action == (
+        "Confirmer dans Boond l'écriture dans ACE de « Migration vers Amazon Redshift »"
     )
 
 

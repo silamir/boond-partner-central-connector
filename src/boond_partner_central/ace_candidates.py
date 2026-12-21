@@ -45,6 +45,9 @@ class Candidate:
     title: str
     pending_version: str | None = None
     """Version of a declaration already proposed and waiting for the salesperson."""
+    in_progress: State | None = None
+    """State of a declaration validated but not written yet (``undeclared`` with
+    ``in_progress``): ``validated`` or ``confirming``."""
 
 
 def _text(result: CallToolResult) -> str:
@@ -108,8 +111,19 @@ _ALREADY_HANDLED = frozenset(State) - {State.PROPOSED}
 """Declaration validated, being written, written, refused or in error."""
 
 
-def undeclared(store: MappingStore, candidates: Iterable[Candidate]) -> list[Candidate]:
-    """``candidates`` with neither an ACE link nor a decided declaration (a proposed one stays)."""
+_IN_PROGRESS = frozenset({State.VALIDATED, State.CONFIRMING})
+"""Declaration validated, not written yet: still to declare for the account map."""
+
+
+def undeclared(
+    store: MappingStore, candidates: Iterable[Candidate], *, in_progress: bool = False
+) -> list[Candidate]:
+    """``candidates`` with neither an ACE link nor a decided declaration (a proposed one stays).
+
+    With ``in_progress``, a declaration validated but not written yet stays too, with its
+    state: the account map keeps the account to declare until ACE holds the opportunity.
+    A sync leaves it out, so as not to propose it again.
+    """
     kept = []
     for candidate in candidates:
         if store.links_of(candidate.opportunity):
@@ -120,6 +134,10 @@ def undeclared(store: MappingStore, candidates: Iterable[Candidate]) -> list[Can
         elif proposal.state not in _ALREADY_HANDLED:
             kept.append(
                 Candidate(candidate.opportunity, candidate.title, pending_version=proposal.version)
+            )
+        elif in_progress and proposal.state in _IN_PROGRESS:
+            kept.append(
+                Candidate(candidate.opportunity, candidate.title, in_progress=proposal.state)
             )
     return kept
 
