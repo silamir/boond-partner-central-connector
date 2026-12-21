@@ -5,11 +5,11 @@ Open-source bridge between [BoondManager](https://www.boondmanager.com/) and
 co-selling), with human validation in Boond and an example agent built on
 Claude.
 
-> **Status: before the first release.** The code comes from Silamir's
-> internal co-sell agent, with everything specific to Silamir taken out. Its
-> docstrings and the texts it writes in Boond are still in French: the
-> docstrings will be translated before the first release, while the texts
-> shown to salespeople stay in French.
+> **Status: first release.** The code comes from Silamir's internal co-sell
+> agent, with everything specific to Silamir taken out. Docstrings and
+> comments are in English. The texts written in Boond for salespeople, the
+> prompt and tool descriptions read by Claude, and the exception messages are
+> in French.
 
 ## What it does
 
@@ -75,6 +75,12 @@ states left out are not compared. Any object with `region`, `catalog`,
 `partner_central_role_arn` and `partner_central_external_id` attributes
 describes how to reach Partner Central (`PartnerCentralAccess`); leave the
 role at `None` when the agent runs in the account linked to Partner Central.
+
+## Installation
+
+```bash
+uv add "boond-partner-central-connector @ git+https://github.com/silamir/boond-partner-central-connector@v0.1.0"
+```
 
 ## Development
 
