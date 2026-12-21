@@ -16,6 +16,8 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+## [0.1.1](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.1.1) - 2026-12-21
+
 ### Corrigé
 
 - Carte des comptes : un compte dont la déclaration ACE est validée, ou attend
