@@ -103,13 +103,12 @@ name = "trufflehog"        # détection de secrets (complémentaire à gitleaks)
 [[plugin]]
 name = "osv-scanner"       # vulnérabilités dans les dépendances (OSV.dev)
 
-# Python (décommenter si projet Python)
-# [[plugin]]
-# name = "ruff"
-# [[plugin]]
-# name = "bandit"
-# [[plugin]]
-# name = "mypy"
+# Python — règles dans ruff.toml ; bandit est couvert par
+# les règles S de ruff. mypy n'est PAS activé ici : il a besoin des
+# dépendances du projet, que le bac à sable de Qlty n'installe pas. Il
+# tourne dans ci.yml, job « Python (ruff, mypy) », après `uv sync --locked`.
+[[plugin]]
+name = "ruff"
 
 # Node / TypeScript
 # [[plugin]]
@@ -122,14 +121,6 @@ name = "osv-scanner"       # vulnérabilités dans les dépendances (OSV.dev)
 # name = "golangci-lint"
 
 # --- Triage : règles ignorées en connaissance de cause -----------------------
-
-# Le workflow de couverture est un squelette volontairement désactivé
-# (`if: false`) jusqu'à ce que le projet choisisse sa stack de test.
-[[triage]]
-match.plugins = ["actionlint"]
-match.rules = ["actionlint:if-cond"]
-match.file_patterns = [".github/workflows/qlty-coverage.yml"]
-set.ignored = "true"
 
 #
 # Note : les règles markdownlint désactivées globalement sont dans

@@ -88,17 +88,28 @@ updates:
   #     dev-dependencies:
   #       dependency-type: development
   #
-  # - package-ecosystem: uv        # ou `pip` selon l'outil du projet
-  #   directory: "/"
-  #   schedule:
-  #     interval: weekly
-  #     day: monday
-  #     time: "06:00"
-  #     timezone: Europe/Paris
-  #   open-pull-requests-limit: 10
-  #   commit-message:
-  #     prefix: build
-  #     include: scope
-  #   labels:
-  #     - dependencies
-  #     - python
+  # (Python : voir le bloc uv actif ci-dessous.)
+
+  # --- Python (uv) ------------------------------------------------------
+  # pyproject.toml + uv.lock à la racine.
+  - package-ecosystem: uv
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Paris
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: build
+      include: scope
+    labels:
+      - dependencies
+      - python
+    groups:
+      python-minor:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch

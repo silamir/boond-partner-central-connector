@@ -1,0 +1,29 @@
+"""Settings specific to the AWS partner that uses the connector.
+
+The shared code knows neither the partner's name nor its Boond dictionary: whoever
+deploys the connector provides them here.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+from boond_partner_central.ace_candidates import AWS_TOOL
+from boond_partner_central.ace_draft import DEFAULT_SOLUTION
+
+
+@dataclass(frozen=True)
+class Settings:
+    partner: str
+    """Name of the AWS partner, quoted in Claude's prompt."""
+    boond_states: Mapping[int, str]
+    """ACE stage of each Boond opportunity state (``setting.state.opportunity`` dictionary).
+
+    A state that is missing (not co-sell) is not compared with ACE. The states mapped to
+    an open stage select the opportunities read for the account map.
+    """
+    solution: str = DEFAULT_SOLUTION
+    """Partner solution declared in each ACE draft (``OtherSolutionDescription``)."""
+    aws_tool: str = AWS_TOOL
+    """Tool of the Boond ``setting.tool`` dictionary that marks an opportunity as involving AWS."""
+    accounts_flag: str | None = None
+    """If set, the account map reads only the Boond companies that carry this flag."""
