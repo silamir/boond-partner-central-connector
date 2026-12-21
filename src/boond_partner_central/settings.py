@@ -1,7 +1,7 @@
-"""Réglages propres au partenaire AWS qui utilise le connecteur.
+"""Settings specific to the AWS partner that uses the connector.
 
-Le code commun ne connaît ni le nom du partenaire, ni son dictionnaire Boond :
-celui qui le déploie les donne ici.
+The shared code knows neither the partner's name nor its Boond dictionary: whoever
+deploys the connector provides them here.
 """
 
 from collections.abc import Mapping
@@ -14,16 +14,16 @@ from boond_partner_central.ace_draft import DEFAULT_SOLUTION
 @dataclass(frozen=True)
 class Settings:
     partner: str
-    """Nom du partenaire AWS, cité dans le prompt de Claude."""
+    """Name of the AWS partner, quoted in Claude's prompt."""
     boond_states: Mapping[int, str]
-    """Étape ACE de chaque état d'opportunité Boond (dictionnaire ``setting.state.opportunity``).
+    """ACE stage of each Boond opportunity state (``setting.state.opportunity`` dictionary).
 
-    Un état absent (hors co-sell) ne se compare pas à ACE. Les états dont l'étape
-    est ouverte délimitent les opportunités lues pour la carte des comptes.
+    A state that is missing (not co-sell) is not compared with ACE. The states mapped to
+    an open stage select the opportunities read for the account map.
     """
     solution: str = DEFAULT_SOLUTION
-    """Solution du partenaire déclarée dans chaque brouillon ACE (``OtherSolutionDescription``)."""
+    """Partner solution declared in each ACE draft (``OtherSolutionDescription``)."""
     aws_tool: str = AWS_TOOL
-    """Outil du dictionnaire Boond ``setting.tool`` qui marque une opportunité à composante AWS."""
+    """Tool of the Boond ``setting.tool`` dictionary that marks an opportunity as involving AWS."""
     accounts_flag: str | None = None
-    """Si renseigné, la carte des comptes ne lit que les sociétés Boond qui portent ce flag."""
+    """If set, the account map reads only the Boond companies that carry this flag."""

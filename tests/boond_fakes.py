@@ -1,8 +1,7 @@
-"""Gateway Boond simulée pour la file de validation (``boond_partner_central.review``).
+"""Fake Boond Gateway for the validation queue (``boond_partner_central.review``).
 
-Les réponses imitent le texte du serveur MCP Boond : ``[flag #2] | ACE à
-valider``, ``ID: 31`` à la création d'une action, ``Total: n action(s)`` puis
-``[action #31]`` dans une recherche.
+Responses mimic the text of the Boond MCP server: ``[flag #2] | ACE à valider``, ``ID: 31``
+when an action is created, ``Total: n action(s)`` then ``[action #31]`` in a search.
 """
 
 import json
@@ -86,7 +85,7 @@ class FakeBoond:
         keep_pending: bool = False,
         replacing: str = "ACE à valider",
     ) -> None:
-        """Geste du commercial : ``replacing`` remplacé par ``flag``, ou complété."""
+        """The salesperson's move: ``replacing`` replaced with ``flag``, or ``flag`` added."""
         flags = self.flags_on(action)
         if not keep_pending:
             flags.discard(self.flags[replacing])
@@ -97,7 +96,7 @@ class FakeBoond:
         return result("\n".join([f"Total: {len(lines)} drapeau(s)", "", *lines]))
 
     def _boond_companies_contacts(self, arguments: dict[str, Any]) -> CallToolResult:
-        # Format réel d'un onglet : nombre d'éléments puis tableau JSON.
+        # Real format of a tab: the number of items, then a JSON array.
         contacts = self.company_contacts.get(arguments["id"], [])
         rows = [{"id": ident, "type": "contact", "attributes": {}} for ident in contacts]
         return result(f"{len(rows)} élément(s)\n\n{json.dumps(rows, indent=2)}")
@@ -108,7 +107,7 @@ class FakeBoond:
         return result("✅ Drapeau créé.", {"id": str(ident), "type": "flag"})
 
     def opportunity(self, ident: int, title: str, *tools: str) -> Ref:
-        """Opportunité Boond, avec ses outils (identifiants du dictionnaire)."""
+        """Boond opportunity, with its tools (dictionary IDs)."""
         self.opportunities[str(ident)] = {"title": title, "tools": list(tools)}
         return Ref.parse(f"boond#opportunity#{ident}")
 
@@ -121,7 +120,7 @@ class FakeBoond:
         state: int = 28,
         flags: tuple[int, ...] = (),
     ) -> Ref:
-        """Opportunité ouverte, rattachée à ``company``, pour les recherches projetées."""
+        """Open opportunity, attached to ``company``, for searches with ``fields``."""
         self.opportunities[str(ident)] = {
             "title": title,
             "tools": list(tools),
@@ -141,7 +140,7 @@ class FakeBoond:
         contact: dict[str, Any] | None = None,
         **attributes: Any,
     ) -> None:
-        """Fiche complète d'une opportunité, avec sa société et son contact (JSON:API)."""
+        """Full record of an opportunity, with its company and contact (JSON:API)."""
         self.opportunities.setdefault(str(ident), {"title": "", "tools": []}).update(attributes)
         relations: dict[str, str] = {}
         if company is not None:
@@ -179,7 +178,7 @@ class FakeBoond:
         return self._record("contact", ident, self.contacts.get(ident))
 
     def _projected_opportunities(self, arguments: dict[str, Any]) -> CallToolResult:
-        """Recherche avec ``fields`` : ``[#id] | company: company#… | state: … | …``."""
+        """Search with ``fields``: ``[#id] | company: company#… | state: … | …``."""
         states, flags = arguments.get("opportunityStates"), arguments.get("flags")
         page, size = arguments.get("page", 1), arguments.get("pageSize", 30)
         ids = [
@@ -248,7 +247,7 @@ class FakeBoond:
         if action is None:
             return result(f"BoondManager API 404 : action {ident} introuvable", error=True)
         attributes = {"text": action["arguments"]["text"]}
-        # Vue détail du serveur MCP : la fiche elle-même, sans enveloppe « data ».
+        # The MCP server's detail view: the record itself, without a "data" envelope.
         return result(json.dumps({"id": ident, "type": "action", "attributes": attributes}))
 
     def _boond_actions_update(self, arguments: dict[str, Any]) -> CallToolResult:
@@ -264,7 +263,7 @@ class FakeBoond:
         assert isinstance(arguments["flagId"], str), "la Gateway attend un identifiant texte"
         flags = self.actions[arguments["id"]]["flags"]
         flag = int(arguments["flagId"])
-        if flag not in flags:  # Boond refuse de retirer un flag absent
+        if flag not in flags:  # Boond refuses to remove an absent flag
             return result(f"BoondManager API 404 : flag {flag} absent", error=True)
         flags.discard(flag)
         return result("✅ Drapeau retiré.")
@@ -280,15 +279,15 @@ class FakeBoond:
         lines = [f"[action #{ident}] | Note" for ident in chunk]
         return result("\n".join([f"Total: {len(ids)} action(s)", "", *lines]))
 
-    # ---- Sociétés et contacts (leads) ----
+    # ---- Companies and contacts (leads) ----
 
     def company(self, ident: int, **attributes: Any) -> Ref:
-        """Société Boond (attributs de la vue « information »)."""
+        """Boond company (attributes of the "information" view)."""
         self.companies[str(ident)] = attributes
         return Ref.parse(f"boond#company#{ident}")
 
     def contact(self, ident: int, company: int, **attributes: Any) -> Ref:
-        """Contact Boond rattaché à ``company``."""
+        """Boond contact attached to ``company``."""
         self.contacts[str(ident)] = attributes
         self.contact_company[str(ident)] = str(company)
         self.company_contacts.setdefault(str(company), []).append(str(ident))

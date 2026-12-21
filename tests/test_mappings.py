@@ -311,7 +311,7 @@ def test_a_validated_proposal_awaits_confirmation_then_is_written(store: Mapping
     assert waiting.confirmation == confirmation(60, "a", "b")
     assert [p.subject for p in store.in_state(State.CONFIRMING)] == [TO_ACE]
 
-    store.await_confirmation(TO_ACE, "v1", confirmation(61))  # une autre écriture à confirmer
+    store.await_confirmation(TO_ACE, "v1", confirmation(61))  # another write to confirm
     store.mark_written(TO_ACE, "v1", ACE)
     written = store.get(TO_ACE)
     assert written is not None and written.state is State.WRITTEN
@@ -326,7 +326,7 @@ def test_a_confirmation_remembers_what_the_previous_step_created(store: MappingS
     waiting = store.get(TO_ACE)
     assert waiting is not None and waiting.confirmation == following
 
-    store.await_confirmation(TO_ACE, "v1", confirmation(62))  # sans objet créé : oublié
+    store.await_confirmation(TO_ACE, "v1", confirmation(62))  # no created object: forgotten
     again = store.get(TO_ACE)
     assert again is not None and again.confirmation is not None
     assert again.confirmation.created is None
@@ -366,7 +366,7 @@ def test_claim_reserves_a_validated_write_for_one_run(table: "Table") -> None:
     store = MappingStore(table, clock=lambda: now)
     subject = Subject(partner_central("lead", "eng-1"), Action.LEAD_TO_BOOND)
     store.propose(subject, "v1")
-    assert not store.claim(subject, "v1")  # pas encore validée
+    assert not store.claim(subject, "v1")  # not validated yet
     store.validate(subject, "v1", "boond:action:9")
     assert store.claim(subject, "v1", seconds=60)
     assert not store.claim(subject, "v1")

@@ -1,4 +1,4 @@
-"""Outil pipeline_gaps : écarts Boond ↔ ACE en lecture seule (HYG-01)."""
+"""pipeline_gaps tool: Boond ↔ ACE gaps, read only."""
 
 import asyncio
 import json

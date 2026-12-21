@@ -1,4 +1,4 @@
-"""Outil account_map : carte des comptes en lecture seule (MAP-01)."""
+"""account_map tool: account map, read only."""
 
 import asyncio
 import json

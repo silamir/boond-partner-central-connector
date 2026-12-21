@@ -1,9 +1,9 @@
-"""Client MCP de la Gateway Boond, authentifié par signature AWS (SigV4).
+"""MCP client for the Boond Gateway, authenticated by AWS signature (SigV4).
 
-La Gateway AgentCore du serveur MCP Boond n'accepte que des requêtes signées
-avec les identifiants du rôle de l'agent (``boond_partner_central.agent.sigv4``).
-``boond_gateway`` ouvre la session MCP ; ``list_all_tools`` suit la pagination
-de ``tools/list`` (la Gateway renvoie les outils en plusieurs pages).
+The AgentCore Gateway of the Boond MCP server accepts only requests signed
+with the credentials of the agent's role (``boond_partner_central.agent.sigv4``).
+``boond_gateway`` opens the MCP session; ``list_all_tools`` follows the
+pagination of ``tools/list`` (the Gateway returns the tools in several pages).
 """
 
 from collections.abc import AsyncIterator
@@ -18,7 +18,7 @@ from boond_partner_central.agent.sigv4 import signed_mcp_session
 SERVICE = "bedrock-agentcore"
 TIMEOUT_SECONDS = 120.0
 TOOL_PREFIX = "boond___"
-"""Préfixe que la Gateway ajoute aux outils de la cible ``boond``."""
+"""Prefix that the Gateway adds to the tools of the ``boond`` target."""
 
 READ_TOOLS = frozenset(
     {
@@ -43,13 +43,13 @@ READ_TOOLS = frozenset(
         "boond_flags_attached",
     }
 )
-"""Outils Boond en lecture utiles au co-sell, donnés à l'agent.
+"""Boond read tools useful for co-sell, given to the agent.
 
-La Gateway ne transmet pas les annotations MCP (``read_only_hint``) : la liste
-est donc explicite. Elle écarte les écritures (création, modification, flags
-posés ou retirés, workflows) et les données sans rapport avec le co-sell
-(factures, commandes, achats, projets). Les écritures arriveront avec les
-tâches qui en ont besoin, derrière la double validation.
+The Gateway does not pass on the MCP annotations (``read_only_hint``), so the
+list is explicit. It leaves out the writes (creation, update, flags added or
+removed, workflows) and the data unrelated to co-sell (invoices, orders,
+purchases, projects). Writes will come with the tasks that need them, behind
+the first and second validation.
 """
 
 
@@ -57,13 +57,13 @@ tâches qui en ont besoin, derrière la double validation.
 async def boond_gateway(
     url: str, session: boto3.Session, region: str
 ) -> AsyncIterator[ClientSession]:
-    """Session MCP initialisée sur la Gateway Boond."""
+    """MCP session initialized on the Boond Gateway."""
     async with signed_mcp_session(url, session, SERVICE, region, TIMEOUT_SECONDS) as client:
         yield client
 
 
 async def list_all_tools(client: ClientSession) -> list[Tool]:
-    """Tous les outils de la Gateway, page après page."""
+    """All the Gateway tools, page after page."""
     tools: list[Tool] = []
     cursor: str | None = None
     while True:
@@ -76,5 +76,5 @@ async def list_all_tools(client: ClientSession) -> list[Tool]:
 
 
 def read_tools(tools: list[Tool]) -> list[Tool]:
-    """Les outils de ``READ_TOOLS`` parmi ceux de la Gateway."""
+    """The ``READ_TOOLS`` tools among those of the Gateway."""
     return [tool for tool in tools if tool.name.removeprefix(TOOL_PREFIX) in READ_TOOLS]

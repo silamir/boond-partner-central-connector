@@ -1,6 +1,6 @@
-"""Rapprochement de sociétés et de contacts : cas piégeux (LEAD-02).
+"""Company and contact matching: tricky cases.
 
-Noms, domaines et numéros sont fictifs ; les SIREN respectent la clé de Luhn.
+Names, domains and numbers are fictitious; the SIRENs pass the Luhn check.
 """
 
 import pytest

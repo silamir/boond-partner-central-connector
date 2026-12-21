@@ -1,10 +1,9 @@
-"""File de validation n° 1 dans Boond (AGT-03) : proposer, puis reporter les décisions.
+"""First validation queue in Boond: propose, then carry the decisions back.
 
-Une proposition est enregistrée dans la table des propositions
-(``boond_partner_central.mappings``) puis posée dans Boond
-(``boond_partner_central.review_queue``), où un commercial la valide ou la
-refuse. Au run suivant, ``sync_decisions`` reporte ces décisions dans la table :
-rien n'est écrit dans Partner Central sans une proposition ``validated``.
+A proposal is recorded in the links and proposals table (``boond_partner_central.mappings``),
+then posted in Boond (``boond_partner_central.review_queue``), where a salesperson validates or
+refuses it. On the next run, ``sync_decisions`` carries these decisions back to the table:
+nothing is written to Partner Central without a ``validated`` proposal.
 """
 
 import asyncio
@@ -20,12 +19,12 @@ async def propose_for_review(
     proposal: "Draft",
     validator: Ref | None,
 ) -> Ref | None:
-    """Enregistre la proposition et pose son action de validation dans Boond.
+    """Record the proposal and post its validation action in Boond.
 
-    Renvoie l'action où le commercial décide, ou ``None`` si une décision
-    empêche de reproposer. Une nouvelle version remplace la précédente : son
-    action perd « ACE à valider ». Si Boond échoue après l'enregistrement, la
-    même proposition faite au run suivant pose l'action manquante.
+    Return the action where the salesperson decides, or ``None`` if a decision prevents
+    proposing again. A new version replaces the previous one, whose action loses the
+    "ACE à valider" flag. If Boond fails after the proposal is recorded, the same proposal
+    made on the next run posts the missing action.
     """
     subject, version = proposal.subject, proposal.version
     previous = await asyncio.to_thread(store.get, subject)
@@ -57,10 +56,10 @@ class Decisions:
 
 
 async def sync_decisions(store: MappingStore, queue: BoondReviewQueue) -> Decisions:
-    """Reporte dans la table les décisions prises dans Boond depuis le dernier run.
+    """Carry the decisions made in Boond since the last run back to the table.
 
-    Toutes les décisions sont reportées avant de toucher aux flags : un échec
-    de Boond à ce moment ne laisse aucune décision de côté.
+    All decisions are recorded before any flag is touched: a Boond failure at that point
+    leaves no decision behind.
     """
     proposed = await asyncio.to_thread(lambda: list(store.in_state(State.PROPOSED)))
     awaiting = {p.review: p for p in proposed if p.review is not None}

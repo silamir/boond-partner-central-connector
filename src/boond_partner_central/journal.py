@@ -1,32 +1,28 @@
-"""Journal structuré de l'agent (INFRA-06).
+"""Structured run log of the agent.
 
-Une ligne JSON par événement sur la sortie standard, qu'AgentCore Runtime
-envoie dans CloudWatch Logs. Comme la table, le journal ne contient que des
-identifiants, des codes, des états et des compteurs : aucune donnée client,
-aucun message d'erreur libre.
+One JSON line per event on standard output, which AgentCore Runtime sends to CloudWatch
+Logs. Like the table, the run log holds only IDs, codes, states and counters: no
+customer data, no free-form error message.
 
-Chaque ligne porte l'identifiant du run (``run_id``, la session AgentCore
-quand il y en a une) : un run se suit de bout en bout en filtrant sur lui.
-Les événements :
+Each line carries the run ID (``run_id``, the AgentCore session when there is one):
+filtering on it follows a run from end to end. The events:
 
-- ``run.started``, ``run.finished`` et ``run.failed`` : un run et ses compteurs ;
-- ``proposal.proposed``, ``proposal.review_posted`` : la proposition, puis
-    l'action Boond où le commercial décide ;
-- ``proposal.validated``, ``proposal.refused`` : la décision, avec son auteur
-    (``by``, l'action Boond qui porte le flag) ;
-- ``proposal.confirming``, ``proposal.written``, ``proposal.error`` : la
-    confirmation demandée à Partner Central, l'écriture et ses échecs ;
-- ``digest.sent``, ``digest.skipped``, ``digest.failed`` : l'e-mail de la
-    synthèse du lundi (identifiant SES et nombre de destinataires, jamais les
-    adresses ni le texte) ;
-- ``desktop.listed``, ``desktop.decided``, ``desktop.rejected``,
-    ``desktop.failed`` : les outils de Claude Desktop (DESK-01). Une décision
-    porte l'identifiant Cognito de la personne (``user``), jamais son adresse.
+- ``run.started``, ``run.finished`` and ``run.failed``: a run and its counters;
+- ``proposal.proposed``, ``proposal.review_posted``: the proposal, then the Boond action
+    where the salesperson decides;
+- ``proposal.validated``, ``proposal.refused``: the decision, with its author (``by``,
+    the Boond action that carries the flag);
+- ``proposal.confirming``, ``proposal.written``, ``proposal.error``: the confirmation
+    requested from Partner Central, the write and its failures;
+- ``digest.sent``, ``digest.skipped``, ``digest.failed``: the email of the Monday digest
+    (SES ID and number of recipients, never the addresses or the text);
+- ``desktop.listed``, ``desktop.decided``, ``desktop.rejected``, ``desktop.failed``: the
+    Claude Desktop tools. A decision carries the person's Cognito ID (``user``), never
+    their address.
 
-``run.failed``, ``proposal.error``, ``digest.failed``, ``account_map.failed``
-et ``desktop.failed`` sont de niveau
-``ERROR`` : une alarme CloudWatch les compte (stack
-``boond_partner_central-<stage>-agent-runtime``).
+``run.failed``, ``proposal.error``, ``digest.failed``, ``account_map.failed`` and
+``desktop.failed`` are at ``ERROR`` level: a CloudWatch alarm counts them (in the agent
+runtime stack of the deployment).
 """
 
 import json
@@ -41,14 +37,14 @@ LOGGER_NAME: Final = "boond_partner_central.journal"
 ERROR_EVENTS: Final = frozenset(
     {"run.failed", "proposal.error", "digest.failed", "account_map.failed", "desktop.failed"}
 )
-"""Événements de niveau ``ERROR``, comptés par l'alarme."""
+"""Events at ``ERROR`` level, counted by the alarm."""
 
 _logger = logging.getLogger(LOGGER_NAME)
 _run_id: ContextVar[str | None] = ContextVar("boond_partner_central_run_id", default=None)
 
 
 class JsonFormatter(logging.Formatter):
-    """Une ligne JSON : heure, niveau, run, puis les champs de l'événement."""
+    """One JSON line: time, level, run, then the fields of the event."""
 
     def format(self, record: logging.LogRecord) -> str:
         line: dict[str, Any] = {
@@ -66,11 +62,11 @@ class JsonFormatter(logging.Formatter):
 
 
 class _JournalHandler(logging.StreamHandler):  # type: ignore[type-arg]
-    """Handler posé par ``configure``, reconnu pour ne pas le poser deux fois."""
+    """Handler installed by ``configure``, recognized so that it is not installed twice."""
 
 
 def configure(stream: IO[str] | None = None) -> None:
-    """Écrit le journal en JSON sur ``stream`` (la sortie standard), une seule fois."""
+    """Write the run log as JSON to ``stream`` (standard output), only once."""
     logger = logging.getLogger("boond_partner_central")
     if any(isinstance(handler, _JournalHandler) for handler in logger.handlers):
         return
@@ -82,13 +78,13 @@ def configure(stream: IO[str] | None = None) -> None:
 
 
 def start_run(run_id: str | None = None) -> str:
-    """Identifiant du run en cours, repris sur chaque ligne du journal."""
+    """ID of the current run, repeated on each line of the run log."""
     current = run_id or uuid.uuid4().hex
     _run_id.set(current)
     return current
 
 
 def record(event: str, **fields: Any) -> None:
-    """Note ``event`` ; les champs à ``None`` sont omis."""
+    """Record ``event``; fields set to ``None`` are left out."""
     level = logging.ERROR if event in ERROR_EVENTS else logging.INFO
     _logger.log(level, event, extra={"fields": {"event": event, **fields}})

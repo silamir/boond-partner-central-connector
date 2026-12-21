@@ -1,9 +1,9 @@
-"""Boucle de Claude : Claude Opus 5.5 sur Bedrock et les outils du connecteur.
+"""Claude loop: Claude Opus 5.5 on Bedrock and the connector's tools.
 
-``converse`` laisse le tool runner du SDK Anthropic mener la boucle d'outils
-jusqu'à la réponse finale. Si Claude Opus 5.5 refuse une requête, le SDK la
-rejoue sur Claude Opus 5 (``BetaRefusalFallbackMiddleware`` : Bedrock n'a pas de
-repli côté serveur). ``Toolbox`` assemble les outils de chaque mode.
+``converse`` lets the Anthropic SDK tool runner drive the tool loop until the
+final answer. If Claude Opus 5.5 refuses a request, the SDK replays it on
+Claude Opus 5 (``BetaRefusalFallbackMiddleware``: Bedrock has no server-side
+fallback). ``Toolbox`` assembles the tools of each mode.
 """
 
 from collections import Counter
@@ -36,10 +36,10 @@ from boond_partner_central.partner_central_reader import PartnerCentralReader
 from boond_partner_central.settings import Settings
 
 CLAUDE_MODEL = "anthropic.claude-opus-5-5"
-"""Claude Opus 5.5 sur Amazon Bedrock (point d'accès ``bedrock-mantle``, API Messages)."""
+"""Claude Opus 5.5 on Amazon Bedrock (``bedrock-mantle`` endpoint, Messages API)."""
 
 CLAUDE_FALLBACK_MODEL = "anthropic.claude-opus-5"
-"""Modèle de repli quand Claude Opus 5.5 refuse une requête (``stop_reason`` ``refusal``)."""
+"""Fallback model when Claude Opus 5.5 refuses a request (``stop_reason`` ``refusal``)."""
 
 MAX_TOKENS = 16_000
 EFFORT: dict[Mode, Literal["medium", "high"]] = {
@@ -48,16 +48,16 @@ EFFORT: dict[Mode, Literal["medium", "high"]] = {
     Mode.CHAT: "medium",
     Mode.EVENT: "high",
 }
-"""Effort de Claude par mode ; Opus 5.5 vaut ``medium`` par défaut."""
+"""Claude's effort per mode; Opus 5.5 defaults to ``medium``."""
 MAX_ITERATIONS = {Mode.SYNC: 40, Mode.DIGEST: 30, Mode.CHAT: 20, Mode.EVENT: 20}
-"""Nombre maximal d'appels au modèle par run."""
+"""Maximum number of model calls per run."""
 USAGE_FIELDS = (
     "input_tokens",
     "output_tokens",
     "cache_creation_input_tokens",
     "cache_read_input_tokens",
 )
-"""Jetons comptés par run, pour suivre le coût de Claude."""
+"""Tokens counted per run, to track the cost of Claude."""
 
 
 @dataclass(frozen=True)
@@ -67,14 +67,14 @@ class Request:
     limit: int = 20
     question: str | None = None
     changes: Changes | None = None
-    """Objets Partner Central à traiter (mode événement)."""
+    """Partner Central objects to process (event mode)."""
     model: str = CLAUDE_MODEL
-    """Modèle appelé ; ne change que pour évaluer un autre modèle (AGT-06)."""
+    """Model called; changed only to evaluate another model."""
 
 
 @dataclass
 class Conversation:
-    """Ce que Claude a fait et dit pendant un run : texte final, propositions, compteurs."""
+    """What Claude did and said during a run: final text, proposals, counters."""
 
     text: str
     stop_reason: str | None
@@ -84,19 +84,19 @@ class Conversation:
     tool_calls: dict[str, int] = field(default_factory=dict)
     iterations: int = 0
     usage: dict[str, int] = field(default_factory=dict)
-    """Jetons consommés par le run, appels au modèle cumulés (``USAGE_FIELDS``)."""
+    """Tokens used by the run, summed over the model calls (``USAGE_FIELDS``)."""
 
 
 @dataclass(frozen=True)
 class Toolbox:
-    """Ce dont les outils de Claude ont besoin : Boond, Partner Central, propositions.
+    """What Claude's tools need: Boond, Partner Central, proposals.
 
-    Les évaluations (AGT-06) montent la même boîte sur un monde simulé.
+    The evaluations build the same toolbox on a simulated world.
     """
 
     gateway: ClientSession
     gateway_tools: list[Tool]
-    """Outils de la Gateway Boond ; Claude n'en voit que les lectures."""
+    """Boond Gateway tools; Claude sees only the read tools."""
     reader: PartnerCentralReader
     proposals: Proposals
     maps: AccountMaps
@@ -105,11 +105,11 @@ class Toolbox:
 
     @property
     def system(self) -> str:
-        """Prompt système du partenaire."""
+        """The partner's system prompt."""
         return system_prompt(self.settings)
 
     def tools(self, mode: Mode) -> list[BetaAsyncFunctionTool[Any]]:
-        """Outils de Claude pour ``mode`` : lectures Boond, outils de l'agent, agent d'AWS."""
+        """Claude's tools for ``mode``: Boond reads, the agent's own tools, the AWS agent."""
         gateway, reader, proposals = self.gateway, self.reader, self.proposals
         own_tools = [
             *partner_central_tools(reader),
@@ -126,7 +126,7 @@ class Toolbox:
 
 
 def bedrock_claude(aws: boto3.Session, region: str) -> AsyncAnthropicBedrockMantle:
-    """Client Claude sur Bedrock, avec les identifiants de ``aws`` et le repli sur Opus 5."""
+    """Claude client on Bedrock, with the credentials of ``aws`` and the fallback to Opus 5."""
     credentials = aws.get_credentials()
     if credentials is None:
         raise RuntimeError("aucun identifiant AWS pour appeler Claude sur Bedrock")
@@ -147,10 +147,10 @@ async def converse(
     proposals: Proposals,
     system: str,
 ) -> Conversation:
-    """Mène la boucle d'outils jusqu'à la réponse finale de Claude.
+    """Drive the tool loop until Claude's final answer.
 
-    ``system`` est le prompt système (``Toolbox.system``) ; le modèle appelé est
-    celui de ``request``.
+    ``system`` is the system prompt (``Toolbox.system``); the model called is the
+    one in ``request``.
     """
     question = instruction(request.mode, request.limit, request.question, request.changes)
     messages: list[BetaMessageParam] = [{"role": "user", "content": question}]

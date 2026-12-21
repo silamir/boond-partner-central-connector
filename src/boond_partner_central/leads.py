@@ -1,23 +1,20 @@
-"""Leads Partner Central et leur enrichissement AWS (LEAD-01).
+"""Partner Central leads and their AWS enrichment.
 
-Un lead est un engagement Partner Central portant un contexte ``Lead`` :
-client, contact, cas d'usage et besoin. AWS y ajoute de lui-même un contexte
-``ProspectingResult`` (scores, programmes éligibles, profil du compte), et
-parfois des ``Insights`` sur le lead (maturité, canal recommandé). Les leads
-envoyés par AWS arrivent d'abord en invitations (``LeadInvitation``) : ils
-deviennent des engagements une fois acceptés dans Partner Central.
+A lead is a Partner Central engagement with a ``Lead`` context: customer, contact, use case
+and need. AWS adds a ``ProspectingResult`` context on its own (scores, eligible programs,
+account profile), and sometimes ``Insights`` on the lead (readiness, recommended channel).
+Leads sent by AWS first arrive as invitations (``LeadInvitation``): they become engagements
+once accepted in Partner Central.
 
-**Reprise incrémentale.** La table du stage sert de curseur : un lead déjà lié
-à une société Boond, ou dont la création est décidée, n'est plus relu. Un lead
-proposé et en attente du commercial n'est relu que s'il a changé depuis (date
-de modification de l'engagement). Un run reprend donc là où le précédent
-s'est arrêté, des leads les plus récemment modifiés aux plus anciens, sans
-relire le détail des leads déjà traités.
+**Incremental resumption.** The table serves as a cursor: a lead already linked to a Boond
+company, or whose creation has been decided, is not read again. A proposed lead awaiting the
+salesperson is read again only if it has changed since (the engagement's modification date).
+A run therefore resumes where the previous one stopped, from the most recently modified leads
+to the oldest, without reading again the details of leads already handled.
 
-**Motion recommandée.** Elle découle de l'enrichissement AWS, par des règles
-fixes (``Lead.motion``) : le programme ``Partner-Led Sales Motion`` d'abord,
-puis un score élevé de solution ou de maturité, puis un score Marketplace
-élevé ; sinon, le lead est à qualifier.
+**Recommended motion.** It follows from the AWS enrichment, through fixed rules
+(``Lead.motion``): the ``Partner-Led Sales Motion`` program first, then a high solution or
+readiness score, then a high Marketplace score; otherwise, the lead is to be qualified.
 """
 
 from collections.abc import Iterable, Mapping
@@ -96,7 +93,7 @@ class LeadContact:
 
 @dataclass(frozen=True)
 class Enrichment:
-    """Ce qu'AWS ajoute au lead ; chaque champ peut manquer."""
+    """What AWS adds to the lead; any field may be missing."""
 
     solution_score: str = ""
     marketplace_score: str = ""
@@ -192,7 +189,7 @@ def _contact(interactions: Iterable[Mapping[str, Any]]) -> LeadContact | None:
 
 @dataclass(frozen=True)
 class Lead:
-    """Un lead Partner Central, tel que l'agent le propose puis l'écrit dans Boond."""
+    """A Partner Central lead, as the agent proposes it and then writes it to Boond."""
 
     ref: Ref
     version: str
@@ -202,7 +199,7 @@ class Lead:
     city: str = ""
     postal_code: str = ""
     country: str = ""
-    """Code ISO à deux lettres."""
+    """Two-letter ISO code."""
     segment: str = ""
     aws_maturity: str = ""
     contact: LeadContact | None = None
@@ -254,7 +251,7 @@ class Lead:
         return Motion.NURTURE
 
     def lines(self) -> list[str]:
-        """Le lead pour le commercial : client, contact, besoin, enrichissement, motion."""
+        """Return the lead for the salesperson: customer, contact, need, enrichment, motion."""
         contact = self.contact
         lines = [
             f"Lead Partner Central {self.ref.id}" + (f" ({self.source})" if self.source else ""),
@@ -296,24 +293,24 @@ class Lead:
 
 
 def version_of(engagement: Mapping[str, Any]) -> str:
-    """Version d'un lead : sa date de modification, sinon de création."""
+    """Return a lead's version: its modification date, otherwise its creation date."""
     return _text(engagement, "ModifiedAt") or _text(engagement, "CreatedAt")
 
 
 @dataclass(frozen=True)
 class LeadCandidate:
-    """Lead à proposer dans Boond."""
+    """Lead to propose in Boond."""
 
     lead: Ref
     version: str
     pending_version: str | None = None
-    """Version d'une proposition en attente du commercial, quand le lead a changé depuis."""
+    """Version of a proposal awaiting the salesperson, when the lead has changed since."""
 
 
 def unhandled_leads(
     store: MappingStore, summaries: Iterable[Mapping[str, Any]], limit: int
 ) -> list[LeadCandidate]:
-    """Leads sans société Boond ni décision, des plus récemment modifiés aux plus anciens."""
+    """Return the leads with no Boond company and no decision, most recently modified first."""
     ordered = sorted(summaries, key=version_of, reverse=True)
     kept: list[LeadCandidate] = []
     for summary in ordered:

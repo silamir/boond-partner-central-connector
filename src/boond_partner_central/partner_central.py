@@ -1,10 +1,10 @@
-"""Accès aux API Partner Central depuis le compte de l'agent.
+"""Access to the Partner Central APIs from the agent's account.
 
-Les API Partner Central ne répondent que depuis le compte AWS lié à Partner
-Central. Un agent qui tourne dans un autre compte y assume un rôle ; les
-identifiants obtenus sont renouvelés automatiquement avant expiration, car un
-agent AgentCore vit plus longtemps qu'une session STS. Un agent qui tourne
-dans le compte lié lui-même n'a pas de rôle à assumer.
+The Partner Central APIs only answer calls from the AWS account linked to Partner
+Central. An agent that runs in another account assumes a role there; the credentials
+it gets are refreshed automatically before they expire, because an AgentCore agent
+lives longer than an STS session. An agent that runs in the linked account itself has
+no role to assume.
 """
 
 from enum import StrEnum
@@ -26,18 +26,17 @@ SESSION_NAME = "boond-partner-central"
 
 
 class Catalog(StrEnum):
-    """Catalog Partner Central visé par les appels de l'agent."""
+    """Partner Central catalog targeted by the agent's calls."""
 
     SANDBOX = "Sandbox"
     AWS = "AWS"
 
 
 class PartnerCentralAccess(Protocol):
-    """Où joindre Partner Central : région, catalog et rôle à assumer dans le compte lié.
+    """Where to reach Partner Central: region, catalog and role to assume in the linked account.
 
-    Sans rôle (``partner_central_role_arn`` à ``None``), l'agent appelle
-    Partner Central avec ses propres identifiants : il tourne alors dans le
-    compte lié.
+    Without a role (``partner_central_role_arn`` set to ``None``), the agent calls Partner
+    Central with its own credentials: it then runs in the linked account.
     """
 
     @property
@@ -54,7 +53,7 @@ class PartnerCentralAccess(Protocol):
 
 
 class _AssumedRoleProvider(CredentialProvider):
-    """Fournit à botocore des identifiants déjà construits (renouvelables)."""
+    """Provides botocore with credentials that are already built (and refreshable)."""
 
     METHOD = "boond-partner-central-assume-role"
 
@@ -69,11 +68,11 @@ class _AssumedRoleProvider(CredentialProvider):
 def partner_central_session(
     config: PartnerCentralAccess, base: boto3.Session | None = None
 ) -> boto3.Session:
-    """Session boto3 qui agit avec le rôle Partner Central de ``config``.
+    """boto3 session that acts with the Partner Central role of ``config``.
 
-    ``base`` fournit les identifiants source : ceux du rôle d'exécution de
-    l'agent sur AgentCore, ou ceux du développeur en local (stage ``demo``).
-    Sans rôle à assumer, ``base`` est renvoyée telle quelle.
+    ``base`` provides the source credentials: those of the agent's execution role on
+    AgentCore, or the developer's own in a local deployment. Without a role to assume,
+    ``base`` is returned as is.
     """
     base = base or boto3.Session(region_name=config.region)
     if config.partner_central_role_arn is None:
@@ -107,7 +106,7 @@ def _assume_role_args(config: PartnerCentralAccess) -> dict[str, str]:
 def selling_client(
     config: PartnerCentralAccess, base: boto3.Session | None = None
 ) -> "PartnerCentralSellingAPIClient":
-    """Client ``partnercentral-selling``, via le rôle Partner Central de ``config``."""
+    """``partnercentral-selling`` client, through the Partner Central role of ``config``."""
     return partner_central_session(config, base).client(
         "partnercentral-selling", region_name=config.region
     )

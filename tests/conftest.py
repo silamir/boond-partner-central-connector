@@ -1,4 +1,4 @@
-"""Fixtures communes : table DynamoDB des correspondances simulée par moto."""
+"""Shared fixtures: the DynamoDB links and proposals table, simulated with moto."""
 
 import logging
 from collections.abc import Iterator
@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 @pytest.fixture(autouse=True)
 def journal_logger() -> Iterator[None]:
-    """Remet le logger ``boond_partner_central`` dans son état d'origine après chaque test."""
+    """Restore the ``boond_partner_central`` logger to its original state after each test."""
     logger = logging.getLogger("boond_partner_central")
     handlers, level, propagate = list(logger.handlers), logger.level, logger.propagate
     yield
@@ -27,7 +27,7 @@ def journal_logger() -> Iterator[None]:
 
 @pytest.fixture
 def table() -> Iterator["Table"]:
-    """Table des correspondances, avec les clés et index de ``boond_partner_central.mappings``."""
+    """Links and proposals table, keyed and indexed as in ``boond_partner_central.mappings``."""
     with mock_aws():
         dynamodb = boto3.resource("dynamodb", region_name="us-east-1")
         table = dynamodb.create_table(

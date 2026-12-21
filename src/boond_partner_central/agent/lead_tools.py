@@ -1,11 +1,11 @@
-"""Outils de Claude pour les leads Partner Central (LEAD-01 à LEAD-03).
+"""Claude's tools for Partner Central leads.
 
-``lead_candidates`` lit les leads pas encore traités, leur enrichissement AWS
-et les sociétés Boond qui pourraient être les leurs (lecture seule).
-``propose_lead`` propose d'écrire un lead dans Boond : le code relit le lead,
-choisit la société, et pose dans Boond le texte exact de ce qui sera écrit ;
-le commercial valide ou refuse (``boond_partner_central.review``), puis
-``boond_partner_central.lead_boond`` écrit.
+``lead_candidates`` reads the leads not yet handled, their AWS enrichment and
+the Boond companies that could be theirs (read only). ``propose_lead``
+proposes to write a lead in Boond: the code reads the lead again, picks the
+company, and puts in Boond the exact text of what will be written; the
+salesperson approves or rejects it (``boond_partner_central.review``), then
+``boond_partner_central.lead_boond`` writes.
 """
 
 import asyncio
@@ -68,7 +68,7 @@ async def _read_lead(reader: PartnerCentralReader, source: Ref) -> Lead:
 
 
 async def _chosen(client: ToolCaller, lead: Lead, company: str | None) -> Candidate[Ref] | None:
-    """Société Boond retenue : celle de Claude, aucune (``new``) ou la plus sûre trouvée."""
+    """Boond company chosen: Claude's, none (``new``) or the most certain one found."""
     if company == NEW_COMPANY:
         return None
     if company:
@@ -84,7 +84,7 @@ async def _chosen(client: ToolCaller, lead: Lead, company: str | None) -> Candid
 def lead_tools_for(
     proposals: Proposals, reader: PartnerCentralReader, client: ToolCaller
 ) -> list[BetaAsyncFunctionTool[Any]]:
-    """Leads à écrire dans Boond : lecture des candidats et proposition."""
+    """Leads to write in Boond: reading of the candidates, and proposal."""
     store = proposals.store
 
     @beta_async_tool

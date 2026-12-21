@@ -1,1 +1,1 @@
-"""Pont entre BoondManager et AWS Partner Central, avec un agent Claude d'exemple."""
+"""Bridge between BoondManager and AWS Partner Central, with an example Claude agent."""

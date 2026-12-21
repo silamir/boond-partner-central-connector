@@ -1,12 +1,11 @@
-"""Opportunités Boond à composante AWS, pas encore déclarées dans ACE (ACE-01).
+"""Boond opportunities that involve AWS and are not declared in ACE yet.
 
-Une opportunité Boond est « AWS » quand ses outils contiennent l'outil ``aws``
-du dictionnaire Boond ``setting.tool`` (identifiant ou libellé, sans tenir
-compte de la casse). La recherche Boond filtre sur cet outil ; le code écarte
-ensuite les opportunités déjà liées à une opportunité ACE et celles dont la
-déclaration est déjà décidée ou en cours d'écriture. Une déclaration encore
-en attente du commercial reste candidate, avec sa version, pour être
-reproposée si l'opportunité change.
+A Boond opportunity is "AWS" when its tools include the ``aws`` tool of the Boond
+``setting.tool`` dictionary (by ID or label, case-insensitive). The Boond search filters
+on this tool; the code then drops the opportunities already linked to an ACE opportunity
+and those whose declaration is already decided or being written. A declaration still
+waiting for the salesperson remains a candidate, with its version, so that it can be
+proposed again if the opportunity changes.
 """
 
 import asyncio
@@ -25,9 +24,9 @@ from boond_partner_central.review_queue import ToolCaller
 AWS_TOOL: Final = "aws"
 TOOLS_DICTIONARY: Final = "setting.tool"
 PAGE_SIZE: Final = 500
-"""Maximum accepté par le serveur MCP Boond."""
+"""Maximum accepted by the Boond MCP server."""
 MAX_PAGES: Final = 100
-"""Plafond de pagination du serveur MCP Boond."""
+"""Pagination cap of the Boond MCP server."""
 
 _RECORD = re.compile(r"^\[opportunity #(\d+)\](.*)$", re.MULTILINE)
 _TITLE = re.compile(r"\| Titre: (.*?)(?: \| |$)")
@@ -35,17 +34,17 @@ _TOTAL = re.compile(r"Total: (\d+)")
 
 
 class BoondSearchError(RuntimeError):
-    """La Gateway Boond a refusé une lecture, ou l'outil « aws » est introuvable."""
+    """The Boond Gateway refused a read, or the "aws" tool cannot be found."""
 
 
 @dataclass(frozen=True)
 class Candidate:
-    """Opportunité Boond à déclarer dans ACE."""
+    """Boond opportunity to declare in ACE."""
 
     opportunity: Ref
     title: str
     pending_version: str | None = None
-    """Version d'une déclaration déjà proposée et en attente du commercial."""
+    """Version of a declaration already proposed and waiting for the salesperson."""
 
 
 def _text(result: CallToolResult) -> str:
@@ -62,14 +61,14 @@ async def _call(client: ToolCaller, tool: str, arguments: dict[str, Any]) -> str
 
 
 def is_aws_tool(entry: dict[str, Any], tool: str = AWS_TOOL) -> bool:
-    """Entrée du dictionnaire ``setting.tool`` qui désigne AWS (outil ``tool``)."""
+    """Entry of the ``setting.tool`` dictionary that stands for AWS (tool ``tool``)."""
     names = (entry.get("id"), entry.get("value"))
     wanted = tool.strip().lower()
     return any(str(name).strip().lower() == wanted for name in names if name is not None)
 
 
 async def aws_tool_ids(client: ToolCaller, tool: str = AWS_TOOL) -> list[str]:
-    """Identifiants de l'outil ``tool`` (« aws » par défaut) dans le dictionnaire Boond."""
+    """IDs of the ``tool`` tool ("aws" by default) in the Boond dictionary."""
     text = await _call(client, "boond_application_dictionary", {"dictionaryType": TOOLS_DICTIONARY})
     try:
         entries = json.loads(text)
@@ -86,7 +85,7 @@ async def aws_tool_ids(client: ToolCaller, tool: str = AWS_TOOL) -> list[str]:
 
 
 async def aws_opportunities(client: ToolCaller, tool: str = AWS_TOOL) -> list[Candidate]:
-    """Toutes les opportunités Boond qui portent l'outil ``tool``, toutes pages."""
+    """All the Boond opportunities that carry the ``tool`` tool, across all pages."""
     tools = await aws_tool_ids(client, tool)
     found: dict[str, Candidate] = {}
     for page in range(1, MAX_PAGES + 1):
@@ -106,11 +105,11 @@ async def aws_opportunities(client: ToolCaller, tool: str = AWS_TOOL) -> list[Ca
 
 
 _ALREADY_HANDLED = frozenset(State) - {State.PROPOSED}
-"""Déclaration validée, en cours d'écriture, écrite, refusée ou en erreur."""
+"""Declaration validated, being written, written, refused or in error."""
 
 
 def undeclared(store: MappingStore, candidates: Iterable[Candidate]) -> list[Candidate]:
-    """``candidates`` sans lien ACE ni déclaration déjà décidée (une proposée reste)."""
+    """``candidates`` with neither an ACE link nor a decided declaration (a proposed one stays)."""
     kept = []
     for candidate in candidates:
         if store.links_of(candidate.opportunity):
@@ -128,6 +127,6 @@ def undeclared(store: MappingStore, candidates: Iterable[Candidate]) -> list[Can
 async def ace_candidates(
     client: ToolCaller, store: MappingStore, tool: str = AWS_TOOL
 ) -> list[Candidate]:
-    """Opportunités Boond de l'outil ``tool`` sans lien ACE ni déclaration déjà décidée."""
+    """Boond opportunities of the ``tool`` tool with no ACE link and no decided declaration."""
     found = await aws_opportunities(client, tool)
     return await asyncio.to_thread(undeclared, store, found)

@@ -1,14 +1,14 @@
-"""Outils de l'agent écrits en Python : Partner Central et correspondances.
+"""The agent's tools written in Python: Partner Central and links.
 
-Les outils Boond viennent de la Gateway (``boond_partner_central.agent.boond_gateway``). Ici,
-les lectures Partner Central du catalog du stage, les questions à l'agent
-Partner Central d'AWS (``pc_assistant``), la lecture des correspondances déjà
-établies, et ``propose``, seule écriture de l'agent : une proposition est
-enregistrée dans la table des correspondances et posée dans Boond, où un
-commercial la valide ou la refuse (``boond_partner_central.review``). En run à blanc, elle est
-seulement notée dans ``Proposals.recorded``.
+The Boond tools come from the Gateway (``boond_partner_central.agent.boond_gateway``).
+Here: the Partner Central reads on the configured catalog, the questions to the AWS
+Partner Central agent (``pc_assistant``), the reading of the existing links, and
+``propose``, the agent's only write: a proposal is recorded in the links and proposals
+table and put in Boond, where a salesperson approves or rejects it
+(``boond_partner_central.review``). In a dry run, it is only noted in
+``Proposals.recorded``.
 
-Les appels boto3 sont synchrones : ils passent par ``asyncio.to_thread``.
+The boto3 calls are synchronous: they go through ``asyncio.to_thread``.
 """
 
 import asyncio
@@ -49,7 +49,7 @@ MAX_LIST = 100
 
 
 def as_json(value: Any) -> str:
-    """Résultat d'outil compact, dates au format ISO."""
+    """Compact tool result, with dates in ISO format."""
     return json.dumps(plain(value), ensure_ascii=False, separators=(",", ":"))
 
 
@@ -67,12 +67,12 @@ def parse_ref(key: str) -> Ref:
 
 
 def partner_central_tools(reader: PartnerCentralReader) -> list[BetaAsyncFunctionTool[Any]]:
-    """Lectures Partner Central, sur le catalog du stage."""
+    """Partner Central reads, on the configured catalog."""
     return [*opportunity_tools(reader), *lead_tools(reader)]
 
 
 def opportunity_tools(reader: PartnerCentralReader) -> list[BetaAsyncFunctionTool[Any]]:
-    """Opportunités ACE et leur vue côté AWS."""
+    """ACE opportunities and their AWS-side view."""
 
     @beta_async_tool
     async def pc_list_opportunities(limit: int = 20, stages: list[str] | None = None) -> str:
@@ -108,7 +108,7 @@ def opportunity_tools(reader: PartnerCentralReader) -> list[BetaAsyncFunctionToo
 
 
 def lead_tools(reader: PartnerCentralReader) -> list[BetaAsyncFunctionTool[Any]]:
-    """Leads de Partner Central."""
+    """Partner Central leads."""
 
     @beta_async_tool
     async def pc_list_leads(limit: int = 20) -> str:
@@ -132,7 +132,7 @@ def lead_tools(reader: PartnerCentralReader) -> list[BetaAsyncFunctionTool[Any]]
 
 
 def assistant_tools(agent: PartnerCentralAgent) -> list[BetaAsyncFunctionTool[Any]]:
-    """Questions à l'agent Partner Central d'AWS, sur le catalog du stage."""
+    """Questions to the AWS Partner Central agent, on the configured catalog."""
 
     @beta_async_tool
     async def pc_assistant(question: str) -> str:
@@ -214,7 +214,7 @@ def _choices(fields: AceFields) -> AceChoices:
 
 
 async def _ace_draft(proposals: "Proposals", source: Ref, fields: AceFields) -> AceDraft:
-    """Brouillon complet de l'opportunité ACE, ou une erreur qui dit quoi corriger."""
+    """Complete ACE draft of the opportunity, or an error that says what to fix."""
     if source.system is not System.BOOND or source.kind != "opportunity":
         raise ToolError("source attendue : une opportunité Boond (boond#opportunity#…)")
     choices = _choices(fields)
@@ -235,7 +235,7 @@ MATCH_DIRECTIONS: Final = {
     Action.OPPORTUNITY_TO_ACE: (("boond", "opportunity"), ("pc", "opportunity")),
     Action.ACCOUNT_MAPPING: (("boond", "company"), ("pc", "account")),
 }
-"""Sens d'un rapprochement : toujours depuis Boond, pour qu'une paire n'ait qu'une proposition."""
+"""Direction of a match: always from Boond, so that a pair has only one proposal."""
 
 
 def _check_direction(action: Action, source: Ref, target: Ref) -> None:
@@ -277,10 +277,10 @@ async def _submit(proposals: "Proposals", draft: Draft) -> str:
 
 @dataclass
 class Proposals:
-    """Propositions faites pendant un run ; en run à blanc, rien n'est écrit.
+    """Proposals made during a run; in a dry run, nothing is written.
 
-    ``queue`` pose les propositions dans Boond ; ``validator`` est la fiche
-    ressource Boond où va une validation sans opportunité ni contact.
+    ``queue`` puts the proposals in Boond; ``validator`` is the Boond resource
+    record that receives a validation with no opportunity or contact.
     """
 
     store: MappingStore
@@ -288,14 +288,14 @@ class Proposals:
     queue: BoondReviewQueue | None = None
     validator: Ref | None = None
     catalog: str = "Sandbox"
-    """Catalog Partner Central du stage, pour les brouillons ACE."""
+    """Partner Central catalog of the deployment, for the ACE drafts."""
     solution: str = DEFAULT_SOLUTION
-    """Solution du partenaire déclarée dans les brouillons ACE (``Settings.solution``)."""
+    """Partner solution declared in the ACE drafts (``Settings.solution``)."""
     today: Callable[[], date] = field(default=lambda: datetime.now(UTC).date())
     recorded: list[dict[str, Any]] = field(default_factory=list)
 
     async def record(self, draft: Draft) -> str:
-        """Note la proposition ; hors run à blanc, la pose dans Boond."""
+        """Note the proposal; outside a dry run, put it in Boond."""
         self.recorded.append(
             {
                 "action": draft.subject.action.value,
@@ -315,7 +315,7 @@ class Proposals:
 def candidate_tools(
     client: ToolCaller, store: MappingStore, aws_tool: str = AWS_TOOL
 ) -> list[BetaAsyncFunctionTool[Any]]:
-    """Opportunités Boond à déclarer dans ACE (lecture seule)."""
+    """Boond opportunities to declare in ACE (read only)."""
 
     @beta_async_tool(name="ace_candidates")
     async def ace_candidates_tool() -> str:
@@ -345,7 +345,7 @@ def candidate_tools(
 
 
 def mapping_tools(proposals: Proposals) -> list[BetaAsyncFunctionTool[Any]]:
-    """Lecture des correspondances et propositions à valider."""
+    """Reading of the links, and proposals to validate."""
     store = proposals.store
 
     @beta_async_tool

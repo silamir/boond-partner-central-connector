@@ -1,27 +1,24 @@
-"""Écriture dans ACE d'une opportunité Boond validée (ACE-03).
+"""Writing a validated Boond opportunity to ACE.
 
-Après la validation n° 1 dans Boond, ``request_ace_writes`` traite chaque
-déclaration validée. Un **rapprochement** (l'opportunité existe déjà dans ACE)
-n'écrit rien dans Partner Central : le lien est noté dans la table et reporté
-dans Boond. Une **nouvelle opportunité** est reconstruite depuis Boond et les
-choix de Claude gardés dans la table (``boond_partner_central.ace_draft``), puis demandée à
-l'agent Partner Central en deux écritures, chacune confirmée dans Boond
-(validation n° 2, ``boond_partner_central.confirmation``) : la création, dont la confirmation
-montre les écarts avec le brouillon validé, puis la soumission à AWS
-(``follow_ups``), sans mise à jour entre les deux (une mise à jour empêcherait
-la soumission).
+After the first validation in Boond, ``request_ace_writes`` handles each validated
+declaration. A **match** (the opportunity already exists in ACE) writes nothing to Partner
+Central: the link is recorded in the table and reported in Boond. A **new opportunity** is
+rebuilt from Boond and from Claude's choices kept in the table
+(``boond_partner_central.ace_draft``), then requested from the AWS Partner Central agent in
+two writes, each confirmed in Boond (second validation,
+``boond_partner_central.confirmation``): the creation, whose confirmation shows the gaps
+with the validated draft, then the submission to AWS (``follow_ups``), with no update in
+between (an update would prevent the submission).
 
-L'agent Partner Central refuse de créer une opportunité tant qu'il n'a pas
-cherché de brouillon existant pour ce client ; la demande lui fait faire cette
-vérification avant de demander l'approbation. Il retire de la création le
-contact, ``NationalSecurity``, ``Marketing`` et l'étape : ACE applique alors ses
-valeurs par défaut (``No``, ``None``, ``Prospect``), et le contact manque
-(constaté le 17/12/2026, montré au commercial comme écart).
+The Partner Central agent refuses to create an opportunity until it has searched for an
+existing draft for this customer; the request makes it run this check before it asks for
+approval. It removes the contact, ``NationalSecurity``, ``Marketing`` and the stage from the
+creation: ACE then applies its default values (``No``, ``None``, ``Prospect``), and the
+contact is missing (observed on 2026-12-17, shown to the salesperson as a gap).
 
-Une opportunité ACE qui porte déjà l'identifiant Boond (``AO…``) n'est jamais
-recréée : elle est rapprochée. Après l'écriture, l'opportunité ACE est
-retrouvée par cet identifiant, notée dans la table et reportée dans Boond par
-une note sur l'opportunité, avec son statut de revue AWS.
+An ACE opportunity that already carries the Boond ID (``AO…``) is never created again: it
+is matched. After the write, the ACE opportunity is found by this ID, recorded in the table
+and reported in Boond with a note on the opportunity, along with its AWS review status.
 """
 
 import asyncio
@@ -78,12 +75,12 @@ SUBMISSION: Final = (
 )
 PENDING_SUBMISSION: Final = "Pending Submission"
 SCAN_LIMIT: Final = 200
-"""Opportunités ACE parcourues, des plus récentes aux plus anciennes, pour en retrouver une."""
+"""ACE opportunities scanned, from the most recent to the oldest, to find one."""
 _OPPORTUNITY_ID = re.compile(r"\bO\d{6,}\b")
 
 
 def instruction(draft: AceDraft) -> str:
-    """Demande d'écriture à l'agent Partner Central pour ``draft``."""
+    """Write request to the Partner Central agent for ``draft``."""
     return INSTRUCTION.format(
         catalog=draft.catalog,
         payload=json.dumps(expected_fields(draft), ensure_ascii=False, indent=1),
@@ -91,15 +88,15 @@ def instruction(draft: AceDraft) -> str:
 
 
 def expected_fields(draft: AceDraft) -> dict[str, Any]:
-    """Champs que Partner Central doit écrire : le brouillon, sans le catalog."""
+    """Fields that Partner Central must write: the draft, without the catalog."""
     return {key: value for key, value in draft.payload().items() if key != "Catalog"}
 
 
 def find_in_ace(reader: PartnerCentralReader, identifier: str, hint: str = "") -> Ref | None:
-    """Opportunité ACE qui porte ``identifier`` (``AO…``).
+    """ACE opportunity that carries ``identifier`` (``AO…``).
 
-    Les opportunités citées par ``hint`` (la réponse de Partner Central) sont
-    vérifiées d'abord ; sinon, les plus récentes du catalog.
+    The opportunities quoted in ``hint`` (the Partner Central reply) are checked first;
+    otherwise, the most recent ones of the catalog.
     """
     for candidate in dict.fromkeys(_OPPORTUNITY_ID.findall(hint)):
         try:
@@ -119,7 +116,7 @@ def _creates(proposal: Proposal) -> bool:
 
 
 def targets(reader: PartnerCentralReader) -> TargetOf:
-    """Objet écrit : l'opportunité créée, retrouvée par son identifiant Boond, sinon la cible."""
+    """Written object: the created opportunity, found by its Boond ID, otherwise the target."""
 
     def target_of(proposal: Proposal, reply: Reply) -> Ref | None:
         if _creates(proposal):
@@ -130,7 +127,7 @@ def targets(reader: PartnerCentralReader) -> TargetOf:
 
 
 def follow_ups(reader: PartnerCentralReader, catalog: str) -> FollowUp:
-    """Après une création, sa soumission à AWS, si l'opportunité attend encore d'être soumise."""
+    """After a creation, its submission to AWS, if the opportunity still waits to be submitted."""
 
     def follow_up(proposal: Proposal, target: Ref) -> str | None:
         if not _creates(proposal):
@@ -149,7 +146,7 @@ def follow_ups(reader: PartnerCentralReader, catalog: str) -> FollowUp:
 def report_in_boond(
     queue: BoondReviewQueue, reader: PartnerCentralReader, catalog: str, validator: Ref | None
 ) -> AfterWrite:
-    """Note dans Boond, sur l'opportunité, l'opportunité ACE liée et son statut de revue AWS."""
+    """Add a note on the Boond opportunity: linked ACE opportunity and AWS review status."""
 
     async def report(proposal: Proposal, target: Ref) -> None:
         if proposal.subject.action is not Action.OPPORTUNITY_TO_ACE:
@@ -182,13 +179,13 @@ def report_in_boond(
 @dataclass
 class AceWrites:
     requested: list[str] = field(default_factory=list)
-    """Écritures demandées à Partner Central, en attente de confirmation dans Boond."""
+    """Writes requested from Partner Central, waiting for confirmation in Boond."""
     linked: list[str] = field(default_factory=list)
-    """Rapprochements notés, sans écriture dans Partner Central."""
+    """Recorded matches, with no write to Partner Central."""
     failed: list[str] = field(default_factory=list)
-    """Brouillon incomplet, choix manquants ou demande refusée par Partner Central."""
+    """Incomplete draft, missing choices or request refused by Partner Central."""
     retry: list[str] = field(default_factory=list)
-    """Lecture impossible : la proposition reste validée, pour le run suivant."""
+    """Read failed: the proposal stays validated, for the next run."""
 
 
 @dataclass(frozen=True)
@@ -212,8 +209,8 @@ class _Writer:
             self.done.retry.append(described)
             return
         if facts is None:
-            # Déjà dans ACE (rapprochement validé, ou identifiant Boond retrouvé) :
-            # rien à écrire dans Partner Central.
+            # Already in ACE (validated match, or Boond ID found):
+            # nothing to write to Partner Central.
             await link_without_write(self.relay, proposal, target)
             self.done.linked.append(described)
             return
@@ -243,7 +240,7 @@ async def request_ace_writes(
     today: date,
     solution: str = DEFAULT_SOLUTION,
 ) -> AceWrites:
-    """Demande l'écriture dans ACE de chaque déclaration validée dans Boond."""
+    """Request the write to ACE of each declaration validated in Boond."""
     validated = await asyncio.to_thread(lambda: list(relay.store.in_state(State.VALIDATED)))
     writer = _Writer(relay, reader, catalog, today, AceWrites(), solution)
     for proposal in validated:
@@ -252,5 +249,5 @@ async def request_ace_writes(
         try:
             await writer.handle(proposal)
         except TransitionRefused:
-            continue  # la proposition a changé depuis la lecture : elle attendra le run suivant
+            continue  # the proposal changed since it was read: it waits for the next run
     return writer.done

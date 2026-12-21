@@ -1,1 +1,1 @@
-"""Agent d'exemple : Claude Opus 5.5 sur Amazon Bedrock et les outils du pont."""
+"""Example agent: Claude Opus 5.5 on Amazon Bedrock with the bridge's tools."""

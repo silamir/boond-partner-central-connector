@@ -1,20 +1,20 @@
-"""Actions de validation dans Boond, par la Gateway (AGT-03).
+"""Validation actions in Boond, through the Gateway.
 
-Chaque proposition de l'agent devient une action Boond « Note » qui porte le
-flag « ACE à valider ». Le commercial décide sur cette action, dans Boond ou
-depuis Claude Desktop : il remplace le flag par « ACE validé » ou par « ACE
-refusé », et écrit dans l'action le motif d'un refus, qui reste dans Boond.
+Each proposal from the agent becomes a Boond "Note" action that carries the "ACE à valider"
+flag. The salesperson decides on that action, in Boond or from Claude Desktop: they replace
+the flag with "ACE validé" or "ACE refusé", and write the reason for a refusal in the action,
+where it stays in Boond.
 
-L'action est rattachée à l'opportunité ou au contact Boond concerné, sinon à un
-contact de la société Boond concernée (Boond ne rattache pas une action à une
-société seule), sinon à la fiche de la ressource qui valide pour le stage : un
-nouveau lead n'a pas encore de fiche dans Boond.
+The action is attached to the Boond opportunity or contact concerned, otherwise to a contact
+of the Boond company concerned (Boond does not attach an action to a company alone),
+otherwise to the record of the resource that validates for this deployment: a new lead has
+no record in Boond yet.
 
-Les décisions sont lues par deux recherches d'actions filtrées par flag. Le
-texte de la proposition ne va que dans Boond, jamais dans la table.
+Decisions are read with two action searches filtered by flag. The text of a proposal only
+goes to Boond, never to the table.
 
-Tout passe par la Gateway Boond (``boond_partner_central.agent.boond_gateway``), avec des
-outils que Claude ne voit pas : ses outils Boond sont en lecture seule.
+Everything goes through the Boond Gateway (``boond_partner_central.agent.boond_gateway``),
+with tools that Claude does not see: its own Boond tools are read-only.
 """
 
 import html
@@ -35,15 +35,15 @@ REFUSED_FLAG: Final = "ACE refusé"
 TO_CONFIRM_FLAG: Final = "ACE à confirmer"
 CONFIRMED_FLAG: Final = "ACE confirmé"
 FLAG_NAMES: Final = (PENDING_FLAG, VALIDATED_FLAG, REFUSED_FLAG, TO_CONFIRM_FLAG, CONFIRMED_FLAG)
-"""Flags des deux validations, dans l'ordre de ``ReviewFlags``."""
+"""Flags of both validations, in ``ReviewFlags`` order."""
 NOTE_TYPE: Final = "Note"
 PAGE_SIZE: Final = 100
 MAX_SUMMARY: Final = 4000
 MAX_WRITES: Final = 8000
-"""Taille maximale de ce que Partner Central va écrire, recopié pour confirmation."""
+"""Maximum size of what Partner Central will write, copied into the action for confirmation."""
 
 ANCHORS: Final = {"opportunity": "opportunityId", "contact": "contactId", "resource": "resourceId"}
-"""Objets Boond où une action de validation peut être rattachée, et leur paramètre."""
+"""Boond objects a validation action can be attached to, with their parameter."""
 
 TITLES: Final = {
     Action.LEAD_TO_BOOND: "Créer dans Boond un lead AWS",
@@ -54,7 +54,7 @@ TITLES: Final = {
 MATCH_TITLES: Final = {
     Action.OPPORTUNITY_TO_ACE: "Rapprocher l'opportunité de son opportunité ACE",
 }
-"""Titre d'une proposition qui rapproche l'objet d'un objet existant (``target``)."""
+"""Title of a proposal that matches the object with an existing object (``target``)."""
 
 INSTRUCTIONS: Final = (
     f"Pour décider, remplacez le flag « {PENDING_FLAG} » de cette action par "
@@ -72,14 +72,14 @@ CONFIRM_INSTRUCTIONS: Final = (
 
 _FLAG_LINE = re.compile(r"\[flag #(\d+)\] \| ([^|\n]+)")
 _ACTION_LINE = re.compile(r"\[action #(\d+)\]")
-# Les onglets d'une fiche renvoient un tableau JSON d'enregistrements.
+# The tabs of a record return a JSON array of records.
 _CONTACT_RECORD = re.compile(r'"id"\s*:\s*"(\d+)"\s*,\s*"type"\s*:\s*"contact"')
 _CREATED_ID = re.compile(r"\bID: (\d+)")
 _TOTAL = re.compile(r"Total: (\d+)")
 
 
 class ReviewError(RuntimeError):
-    """La Gateway Boond a refusé un appel, ou Boond n'est pas configuré pour valider."""
+    """The Boond Gateway refused a call, or Boond is not set up for validation."""
 
 
 class ToolCaller(Protocol):
@@ -106,10 +106,10 @@ def _text(result: CallToolResult) -> str:
 
 
 def note_text(subject: Subject, version: str, summary: str, target: Ref | None = None) -> str:
-    """Texte HTML de l'action : l'objet, la proposition de Claude, puis le mode d'emploi.
+    """Return the action's HTML text: the object, Claude's proposal, then the instructions.
 
-    Boond donne à l'action le nom de sa fiche comme titre : c'est la première
-    ligne du texte qui dit de quelle proposition il s'agit.
+    Boond titles the action with the name of the record it is attached to: the first line of
+    the text is what says which proposal it is.
     """
     title = (MATCH_TITLES if target else TITLES).get(subject.action, TITLES[subject.action])
     lines = [
@@ -126,7 +126,7 @@ def note_text(subject: Subject, version: str, summary: str, target: Ref | None =
 
 
 def confirmation_text(subject: Subject, version: str, writes: list[str]) -> str:
-    """Texte HTML de la confirmation : ce que Partner Central va écrire, puis le geste."""
+    """Return the confirmation's HTML text: what Partner Central will write, then what to do."""
     lines = [
         f"Co-sell AWS · {TITLES[subject.action]} · à confirmer",
         "Validation n° 2 : Partner Central attend votre confirmation pour écrire.",
@@ -145,7 +145,7 @@ def _html(lines: list[str]) -> str:
 
 @dataclass(frozen=True)
 class Draft:
-    """Proposition de Claude : la table en garde les références, Boond le résumé."""
+    """Claude's proposal: the table keeps its references, Boond its summary."""
 
     subject: Subject
     version: str
@@ -153,12 +153,12 @@ class Draft:
     target: Ref | None = None
     score: float | None = None
     ace: Mapping[str, Any] | None = None
-    """Choix de Claude pour un brouillon ACE (``boond_partner_central.ace_draft``)."""
+    """Claude's choices for an ACE draft (``boond_partner_central.ace_draft``)."""
 
 
 @dataclass(frozen=True)
 class Anchor:
-    """Fiche Boond où poser l'action, et la société à laquelle la rattacher aussi."""
+    """Boond record to post the action on, and a company to also attach it to."""
 
     record: Ref
     company: Ref | None = None
@@ -166,7 +166,7 @@ class Anchor:
 
 @dataclass
 class BoondReviewQueue:
-    """Actions de validation dans Boond, par la Gateway."""
+    """Validation actions in Boond, through the Gateway."""
 
     client: ToolCaller
     _flags: ReviewFlags | None = field(default=None, init=False)
@@ -180,7 +180,10 @@ class BoondReviewQueue:
         return result
 
     async def flags(self) -> ReviewFlags:
-        """Les flags des deux validations, par leur nom ; ``scripts/review_flags.py`` les crée."""
+        """Return the flags of both validations, found by name.
+
+        ``scripts/review_flags.py`` creates them.
+        """
         if self._flags is None:
             by_name = await self._flags_by_name()
             missing = [name for name in FLAG_NAMES if name not in by_name]
@@ -194,7 +197,7 @@ class BoondReviewQueue:
         return {name.strip(): int(ident) for ident, name in _FLAG_LINE.findall(_text(result))}
 
     async def create_missing_flags(self) -> list[str]:
-        """Crée dans Boond les flags des validations qui manquent ; renvoie leurs noms."""
+        """Create the missing validation flags in Boond; return their names."""
         existing = await self._flags_by_name()
         created = [name for name in FLAG_NAMES if name not in existing]
         for name in created:
@@ -203,7 +206,7 @@ class BoondReviewQueue:
         return created
 
     async def note_type(self, kind: str) -> int:
-        """Identifiant du type d'action « Note » pour une action rattachée à ``kind``."""
+        """Return the ID of the "Note" action type for an action attached to a ``kind``."""
         if kind not in self._note_types:
             result = await self._call(
                 "boond_application_dictionary", {"dictionaryType": f"setting.action.{kind}"}
@@ -216,16 +219,16 @@ class BoondReviewQueue:
         return self._note_types[kind]
 
     async def contact_of(self, company: Ref) -> Ref | None:
-        """Un contact de la société, pour y rattacher l'action, s'il y en a un."""
+        """Return a contact of the company to attach the action to, if there is one."""
         result = await self._call("boond_companies_contacts", {"id": company.id})
         found = _CONTACT_RECORD.search(_text(result))
         return boond("contact", found.group(1)) if found else None
 
     async def anchor_for(self, draft: Draft, validator: Ref | None) -> Anchor:
-        """Où poser l'action de validation de ``draft``.
+        """Return where to post the validation action of ``draft``.
 
-        L'opportunité ou le contact Boond de la source ou de la cible, sinon un
-        contact de leur société Boond, sinon la ressource qui valide pour le stage.
+        The Boond opportunity or contact of the source or target, otherwise a contact of their
+        Boond company, otherwise the resource that validates for this deployment.
         """
         refs = [r for r in (draft.subject.source, draft.target) if r and r.system is System.BOOND]
         for ref in refs:
@@ -240,7 +243,7 @@ class BoondReviewQueue:
         return Anchor(validator)
 
     async def post(self, draft: Draft, anchor: Anchor) -> Ref:
-        """Crée l'action de validation de ``draft`` et y pose « ACE à valider »."""
+        """Create the validation action of ``draft``, flagged "ACE à valider"."""
         summary = draft.summary
         if not summary.strip() or len(summary) > MAX_SUMMARY:
             raise ValueError(f"résumé vide ou de plus de {MAX_SUMMARY} caractères")
@@ -251,7 +254,10 @@ class BoondReviewQueue:
     async def post_confirmation(
         self, subject: Subject, version: str, anchor: Anchor, writes: list[str]
     ) -> Ref:
-        """Crée l'action où le commercial confirme ``writes`` et y pose « ACE à confirmer »."""
+        """Create the action where the salesperson confirms ``writes``.
+
+        The action is flagged "ACE à confirmer".
+        """
         if not writes or len("\n".join(writes)) > MAX_WRITES:
             raise ValueError(f"écriture vide ou de plus de {MAX_WRITES} caractères")
         flags = await self.flags()
@@ -259,7 +265,7 @@ class BoondReviewQueue:
         return await self._create(anchor, text, flags.to_confirm)
 
     async def post_report(self, anchor: Anchor, lines: list[str]) -> Ref:
-        """Crée une action d'information, sans flag : il n'y a rien à décider."""
+        """Create an information action, without a flag: there is nothing to decide."""
         return await self._create(anchor, _html(lines), None)
 
     async def _create(self, anchor: Anchor, text: str, flag: int | None) -> Ref:
@@ -286,7 +292,7 @@ class BoondReviewQueue:
         return action
 
     async def flagged(self, flag: int) -> set[str]:
-        """Actions qui portent ``flag``, toutes pages."""
+        """Return the actions that carry ``flag``, across all pages."""
         found: set[str] = set()
         page = 1
         while True:
@@ -304,10 +310,10 @@ class BoondReviewQueue:
     async def verdicts(
         self, actions: Iterable[Ref], *, confirmation: bool = False
     ) -> dict[Ref, Verdict]:
-        """Décision portée par chaque action : un seul des deux flags de décision.
+        """Return the decision each action carries: exactly one of the two decision flags.
 
-        L'accord est « ACE validé », ou « ACE confirmé » pour une confirmation ;
-        le refus est « ACE refusé » dans les deux cas.
+        Approval is "ACE validé", or "ACE confirmé" for a confirmation; refusal is
+        "ACE refusé" in both cases.
         """
         wanted = list(actions)
         if not wanted:
@@ -327,11 +333,10 @@ class BoondReviewQueue:
         return verdicts
 
     async def close(self, actions: Iterable[Ref], *, confirmation: bool = False) -> None:
-        """Retire « ACE à valider » (ou « ACE à confirmer ») des actions qui le portent encore.
+        """Remove "ACE à valider" (or "ACE à confirmer") from the actions that still carry it.
 
-        Le commercial remplace d'habitude ce flag par sa décision : Boond refuse
-        alors de retirer un flag absent (404). Seules les actions qui le portent
-        encore sont donc touchées.
+        The salesperson usually replaces this flag with their decision, and Boond then refuses
+        to remove an absent flag (404). So only the actions that still carry it are touched.
         """
         wanted = {action.id for action in actions}
         if not wanted:

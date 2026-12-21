@@ -1,4 +1,4 @@
-"""Un lead dans Boond, sans doublon (LEAD-02 côté Boond, LEAD-03)."""
+"""A lead in Boond, without duplicates: matching on the Boond side, then the write."""
 
 import asyncio
 from datetime import UTC, datetime, timedelta
@@ -75,7 +75,7 @@ def write(
     return asyncio.run(write_validated_leads(store, queue, pc, validator))
 
 
-# ---- Lecture Boond ----
+# ---- Boond reads ----
 
 
 def test_search_ids_reads_both_row_formats() -> None:
@@ -111,11 +111,11 @@ def test_company_facts_read_legal_id_email_and_country(boond_api: FakeBoond) -> 
 
 def test_find_companies_by_domain_contact_and_name(boond_api: FakeBoond) -> None:
     boond_api.company(1, name="Fictive Industrie", email1="info@fictive-industrie.example")
-    boond_api.company(2, name="FI Groupe")  # trouvée par l'e-mail de son contact
+    boond_api.company(2, name="FI Groupe")  # found through its contact's e-mail
     boond_api.contact(
         20, 2, firstName="Paul", lastName="Fi", email1="paul@fictive-industrie.example"
     )
-    boond_api.company(3, name="Fictive Industrie", website="autre-fictive.example")  # homonyme
+    boond_api.company(3, name="Fictive Industrie", website="autre-fictive.example")  # namesake
     boond_api.company(4, name="Sans Rapport")
     lead = Lead.from_engagement(engagement())
 
@@ -123,8 +123,8 @@ def test_find_companies_by_domain_contact_and_name(boond_api: FakeBoond) -> None
 
     assert [c.key.id for c in found] == ["1", "2", "3"]
     assert found[0].score.certain
-    assert not found[1].score.certain  # même domaine, autre nom : à confirmer
-    assert not found[2].score.certain  # même nom, autre domaine : à confirmer
+    assert not found[1].score.certain  # same domain, other name: to confirm
+    assert not found[2].score.certain  # same name, other domain: to confirm
 
 
 def test_find_companies_skips_contacts_without_company(boond_api: FakeBoond) -> None:
@@ -169,7 +169,7 @@ def boond_fake_result(text: str) -> Any:
     return result(text)
 
 
-# ---- Texte de la proposition ----
+# ---- Proposal text ----
 
 
 def candidate(certain: bool) -> Candidate[Any]:
@@ -212,7 +212,7 @@ def test_arguments_and_note() -> None:
     assert max(len(line) for line in note) <= 500
 
 
-# ---- Écriture après validation ----
+# ---- Write after validation ----
 
 
 def test_a_validated_lead_is_written_once(store: MappingStore, boond_api: FakeBoond) -> None:
@@ -290,7 +290,7 @@ def test_an_interrupted_write_resumes_without_duplicate(
     assert proposal.created is not None
     del boond_api.errors["boond_actions_create"]
     later = (datetime.now(UTC) + timedelta(hours=1)).isoformat(timespec="seconds")
-    next_run = MappingStore(table, clock=lambda: later)  # la réservation a expiré
+    next_run = MappingStore(table, clock=lambda: later)  # the lease has expired
 
     second = write(next_run, boond_api, reader)
 
@@ -352,7 +352,7 @@ def test_without_contact_nor_validator_the_write_waits(
 def test_only_validated_lead_proposals_are_written(
     store: MappingStore, boond_api: FakeBoond
 ) -> None:
-    store.propose(SUBJECT, VERSION)  # en attente du commercial
+    store.propose(SUBJECT, VERSION)  # awaiting the salesperson
     other = Subject(boond("opportunity", 7), Action.OPPORTUNITY_TO_ACE)
     store.propose(other, "v1")
     store.validate(other, "v1", "boond:action:8")
@@ -370,7 +370,7 @@ def test_a_proposal_changed_during_the_write_is_skipped(
     original = store.mark_written
 
     def changed(subject: Subject, version: str, target: Any) -> None:
-        store._table.update_item(  # un autre run change la version entre-temps
+        store._table.update_item(  # another run changes the version in the meantime
             Key=subject.key,
             UpdateExpression="SET version = :v",
             ExpressionAttributeValues={":v": "autre"},

@@ -1,12 +1,11 @@
-"""Sources de la carte des comptes (MAP-01) : Boond, Partner Central et la table.
+"""Account map sources: Boond, Partner Central and the table.
 
-Lit les opportunités Boond ouvertes (recherche projetée, toutes pages), les
-sociétés du flag de périmètre s'il y en a un (``Settings.accounts_flag``), les
-opportunités ACE ouvertes et les leads récents, et rattache chacun à une
-société Boond : par la table quand un lien existe, sinon par rapprochement
-(score d'au moins ``matching.THRESHOLD``). Avec un flag de périmètre, seules
-ses sociétés comptent ; sans flag, un client ACE ou un lead est cherché dans
-tout Boond.
+Reads the open Boond opportunities (projected search, all pages), the
+companies of the scope flag if there is one (``Settings.accounts_flag``), the
+open ACE opportunities and the recent leads, and attaches each one to a Boond
+company: through the table when a link exists, otherwise by matching (score of
+at least ``matching.THRESHOLD``). With a scope flag, only its companies count;
+without a flag, an ACE customer or a lead is searched for in all of Boond.
 """
 
 import asyncio
@@ -37,12 +36,12 @@ from boond_partner_central.review_queue import ToolCaller
 from boond_partner_central.settings import Settings
 
 PAGE_SIZE: Final = 200
-"""Lignes par page : 200 opportunités restent sous la limite de 50 000 caractères du serveur."""
+"""Rows per page: 200 opportunities stay under the server's 50,000-character limit."""
 MAX_PAGES: Final = 100
 MAX_LEADS: Final = 50
 MAX_TITLE: Final = 80
 CONCURRENCY: Final = 4
-"""Lectures Boond menées en parallèle."""
+"""Number of Boond reads run concurrently."""
 
 _ROW: Final = re.compile(r"^\[#(\d+)\](.*)$", re.MULTILINE)
 _COMPANY: Final = re.compile(r"\| company: company#(\d+)")
@@ -55,7 +54,7 @@ _TRUNCATED: Final = "Résultats tronqués"
 
 @dataclass(frozen=True)
 class BoondOpportunity:
-    """Opportunité Boond ouverte, d'après une ligne de recherche projetée."""
+    """Open Boond opportunity, from a projected search row."""
 
     ref: Ref
     company: Ref | None
@@ -79,12 +78,12 @@ class LeadSignal:
     lead: Ref
     linked: bool
     pending: bool = False
-    """Reprise dans Boond déjà proposée, en attente du commercial."""
+    """Import of the lead into Boond already proposed, awaiting the salesperson."""
 
 
 @dataclass(frozen=True)
 class Sources:
-    """Où lire : Gateway Boond, Partner Central et table des correspondances."""
+    """Where to read: Boond Gateway, Partner Central and the links and proposals table."""
 
     boond: ToolCaller
     partner_central: PartnerCentralReader
@@ -100,7 +99,7 @@ def _short(title: str) -> str:
 
 
 def parse_row(ident: str, rest: str, aws_tools: frozenset[str]) -> BoondOpportunity:
-    """Opportunité d'une ligne projetée ``[#id] | company: … | state: … | tools: … | title: …``."""
+    """Opportunity of a projected row ``[#id] | company: … | state: … | tools: … | title: …``."""
     company, state = _COMPANY.search(rest), _STATE.search(rest)
     tools, title = _TOOLS.search(rest), _TITLE.search(rest)
     names = json.loads(tools.group(1)) if tools else []
@@ -114,14 +113,14 @@ def parse_row(ident: str, rest: str, aws_tools: frozenset[str]) -> BoondOpportun
 
 
 def open_boond_states(states: Mapping[int, str]) -> list[int]:
-    """États Boond dont l'étape ACE est ouverte (``Settings.boond_states``)."""
+    """Boond states whose ACE stage is open (``Settings.boond_states``)."""
     return sorted(state for state, stage in states.items() if stage in OPEN_ACE_STAGES)
 
 
 async def open_opportunities(
     client: ToolCaller, settings: Settings, flag: int | None
 ) -> list[BoondOpportunity]:
-    """Opportunités Boond ouvertes, avec leur société et leurs outils, toutes pages."""
+    """Open Boond opportunities, with their company and their tools, all pages."""
     aws_tools = frozenset(ident.lower() for ident in await aws_tool_ids(client, settings.aws_tool))
     query: dict[str, Any] = {
         "opportunityStates": open_boond_states(settings.boond_states),
@@ -144,7 +143,7 @@ async def open_opportunities(
 
 
 async def flag_id(client: ToolCaller, name: str) -> int:
-    """Identifiant Boond du flag ``name`` (``Settings.accounts_flag``)."""
+    """Boond identifier of the flag ``name`` (``Settings.accounts_flag``)."""
     text = await call(client, "boond_flags_search", {"keywords": name})
     found = re.search(rf"^\[flag #(\d+)\] \| {re.escape(name)}$", text, re.MULTILINE)
     if found is None:
@@ -160,7 +159,7 @@ async def flagged_companies(client: ToolCaller, flag: int) -> list[Ref]:
 
 
 class Companies:
-    """Sociétés du périmètre, ce qui les identifie, et leur rapprochement."""
+    """Companies in scope, what identifies them, and how to match them."""
 
     def __init__(self, client: ToolCaller, *, search_everywhere: bool) -> None:
         self.client = client
@@ -178,13 +177,13 @@ class Companies:
             return await company_facts(self.client, ref)
 
     def known(self, ref: Ref | None) -> Ref | None:
-        """``ref`` s'il est dans le périmètre ; sans flag de périmètre, toute société y entre."""
+        """``ref`` if it is in scope; without a scope flag, every company is in scope."""
         if ref is None or (ref not in self.facts and not self.search_everywhere):
             return None
         return ref
 
     async def match(self, facts: CompanyFacts) -> Ref | None:
-        """Société qui est sûrement ``facts`` : du périmètre, ou sans flag de tout Boond."""
+        """Company that is most likely ``facts``: in scope or, without a flag, anywhere in Boond."""
         best = ranked(facts, self.facts.items())
         if best and best[0].score.value >= THRESHOLD:
             return best[0].key
@@ -199,7 +198,7 @@ class Companies:
     async def of_opportunity(
         self, opportunity: Ref, known: Mapping[Ref, BoondOpportunity]
     ) -> Ref | None:
-        """Société d'une opportunité Boond, lue si elle n'est pas parmi les ouvertes."""
+        """Company of a Boond opportunity, read if the opportunity is not among the open ones."""
         if opportunity.kind == "company":
             return self.known(opportunity)
         if opportunity in known:
@@ -214,7 +213,7 @@ class Companies:
 
 
 def customer_facts(summary: Mapping[str, Any]) -> CompanyFacts:
-    """Client d'un résumé ``ListOpportunities``."""
+    """Customer of a ``ListOpportunities`` summary."""
     account = (summary.get("Customer") or {}).get("Account") or {}
     country = (account.get("Address") or {}).get("CountryCode") or ""
     return CompanyFacts(
@@ -248,7 +247,7 @@ async def ace_signals(
     companies: Companies,
     opportunities: Mapping[Ref, BoondOpportunity],
 ) -> tuple[list[AceSignal], int]:
-    """Opportunités ACE ouvertes et leur société ; nombre de celles sans société."""
+    """Open ACE opportunities and their company; number of those without a company."""
     opened = [summary for summary in summaries if AceSide.from_summary(summary).is_open]
     found = await asyncio.gather(
         *(_ace_signal(summary, store, companies, opportunities) for summary in opened)
@@ -277,7 +276,7 @@ async def _lead_signal(
 async def lead_signals(
     reader: PartnerCentralReader, store: MappingStore, companies: Companies
 ) -> tuple[list[LeadSignal], int]:
-    """Leads récents, non refusés, et leur société ; nombre de ceux sans société."""
+    """Recent leads not rejected, and their company; number of those without a company."""
     summaries = await asyncio.to_thread(reader.list_leads)
     recent = sorted(summaries, key=version_of, reverse=True)[:MAX_LEADS]
     leads = [partner_central("lead", str(summary["Id"])) for summary in recent]

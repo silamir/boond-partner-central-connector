@@ -1,4 +1,4 @@
-"""Prompt système de l'agent et consigne de chaque mode."""
+"""The agent's system prompt and the instruction of each mode."""
 
 from dataclasses import dataclass
 from enum import StrEnum
@@ -51,10 +51,10 @@ pc#lead#…, pc#account#….
 
 
 def system_prompt(settings: Settings) -> str:
-    """Prompt système, au nom du partenaire et avec son outil Boond AWS.
+    """System prompt, in the partner's name and with its Boond AWS tool.
 
-    Il ne dépend que des réglages : il reste identique d'un run à l'autre et se
-    met en cache.
+    It depends only on the settings: it stays identical from one run to the next
+    and is cached.
     """
     return _SYSTEM.format(partner=settings.partner, aws_tool=settings.aws_tool)
 
@@ -68,12 +68,12 @@ class Mode(StrEnum):
 
 @dataclass(frozen=True)
 class Changes:
-    """Objets Partner Central qui viennent de changer (mode événement, EVT-01)."""
+    """Partner Central objects that have just changed (event mode)."""
 
     opportunities: tuple[str, ...] = ()
-    """Opportunités ACE créées ou modifiées (``O…``)."""
+    """ACE opportunities created or modified (``O…``)."""
     leads: tuple[str, ...] = ()
-    """Leads (engagements) créés, modifiés ou acceptés (``eng-…``)."""
+    """Leads (engagements) created, modified or accepted (``eng-…``)."""
 
     def __bool__(self) -> bool:
         return bool(self.opportunities or self.leads)
@@ -118,7 +118,7 @@ def _listed(identifiers: tuple[str, ...]) -> str:
 def instruction(
     mode: Mode, limit: int, question: str | None = None, changes: Changes | None = None
 ) -> str:
-    """Message de l'utilisateur pour ``mode``."""
+    """User message for ``mode``."""
     if mode is Mode.CHAT and not question:
         raise ValueError("le mode conversation demande une question")
     changes = changes or Changes()

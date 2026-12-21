@@ -1,4 +1,4 @@
-"""Leads Partner Central : lecture, enrichissement, motion et reprise incrémentale (LEAD-01)."""
+"""Partner Central leads: reading, enrichment, motion and incremental resumption."""
 
 from typing import TYPE_CHECKING
 
@@ -43,7 +43,7 @@ def test_lead_reads_customer_latest_contact_and_need() -> None:
 def test_lead_without_contact_name_or_context() -> None:
     nameless = Lead.from_engagement(engagement(contact={"Email": "x@fictive.example"}))
     assert nameless.contact is not None
-    assert nameless.contact.first_name == "Paul"  # l'interaction précédente nomme quelqu'un
+    assert nameless.contact.first_name == "Paul"  # the previous interaction names someone
     bare = Lead.from_engagement({"Id": "eng-9", "Title": "Lead nu", "CreatedAt": "2026-12-01"})
     assert (bare.company, bare.version, bare.contact) == ("Lead nu", "2026-12-01", None)
     assert bare.enrichment.empty
@@ -138,10 +138,10 @@ def test_unhandled_leads_resume_where_the_last_run_stopped(table: "Table") -> No
     summaries = [
         summary("eng-1", "2026-12-01"),
         summary("eng-2", "2026-12-02"),
-        summary("eng-3", "2026-12-03"),  # en attente, inchangé : pas relu
-        summary("eng-4", "2026-12-14"),  # en attente, modifié depuis
-        summary("eng-5", "2026-12-10"),  # nouveau
-        summary("eng-6", "2026-12-16"),  # nouveau, le plus récent
+        summary("eng-3", "2026-12-03"),  # pending, unchanged: not read again
+        summary("eng-4", "2026-12-14"),  # pending, modified since
+        summary("eng-5", "2026-12-10"),  # new
+        summary("eng-6", "2026-12-16"),  # new, the most recent
     ]
 
     found = unhandled_leads(store, summaries, limit=10)

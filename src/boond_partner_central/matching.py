@@ -1,23 +1,23 @@
-"""Rapprochement de sociétés et de contacts (LEAD-02, réutilisé par MAP-01).
+"""Company and contact matching, shared by the lead and account map flows.
 
-``score`` compare deux sociétés et renvoie une confiance de 0 à 1, avec ses
-raisons. Les indices, du plus fort au plus faible :
+``score`` compares two companies and returns a confidence from 0 to 1, with its reasons.
+The clues, from strongest to weakest:
 
-1. **L'identifiant légal** : SIREN, tiré aussi d'un SIRET ou d'un numéro de
-    TVA français. Le même SIREN, c'est la même entité ; deux SIREN différents,
-    ce sont deux entités, même avec le même nom et le même site (filiales).
-2. **Le domaine** du site web et des e-mails, réduit au domaine enregistré
-    (``fr.acme.com`` et ``www.acme.com`` donnent ``acme.com``). Les messageries
-    grand public (``gmail.com``, ``orange.fr``…) ne prouvent rien.
-3. **Le nom**, sans accents, ponctuation ni forme juridique (``SAS``,
-    ``GmbH``, ``Ltd``…). Un nom identique sans autre indice peut être un
-    homonyme : il reste sous le seuil.
+1. **The legal identifier**: the SIREN, also taken from a SIRET or a French VAT number.
+    The same SIREN means the same entity; two different SIRENs mean two entities, even with
+    the same name and the same website (subsidiaries).
+2. **The domain** of the website and e-mails, reduced to the registrable domain
+    (``fr.acme.com`` and ``www.acme.com`` give ``acme.com``). Consumer e-mail providers
+    (``gmail.com``, ``orange.fr``…) prove nothing.
+3. **The name**, without accents, punctuation or legal form (``SAS``, ``GmbH``,
+    ``Ltd``…). An identical name with no other clue may be a namesake: it stays below the
+    threshold.
 
-Deux pays connus et différents baissent la confiance (homonymes, filiales).
-Au-dessus de ``THRESHOLD``, le rapprochement est présenté comme sûr ; entre
-``FLOOR`` et ``THRESHOLD``, il est présenté au commercial comme « à
-confirmer » ; sous ``FLOOR``, ce n'est pas un candidat. Dans tous les cas,
-rien n'est écrit sans la validation du commercial dans Boond.
+Two known and different countries lower the confidence (namesakes, subsidiaries). At or
+above ``THRESHOLD``, the match is presented as certain; between ``FLOOR`` and
+``THRESHOLD``, it is presented to the salesperson as "to confirm"; below ``FLOOR``, it is
+not a candidate. In every case, nothing is written without the salesperson's validation in
+Boond.
 """
 
 import re
@@ -61,7 +61,7 @@ GENERIC_DOMAINS: Final = frozenset(
         "yahoo.fr",
     }
 )
-"""Messageries grand public : un domaine partagé n'y prouve rien."""
+"""Consumer e-mail providers: a shared domain there proves nothing."""
 
 LEGAL_FORMS: Final = frozenset(
     {
@@ -97,7 +97,7 @@ LEGAL_FORMS: Final = frozenset(
         "srl",
     }
 )
-"""Formes juridiques retirées des noms avant comparaison."""
+"""Legal forms removed from names before comparison."""
 
 _SUFFIXES: Final = (
     "ac.uk asso.fr co.in co.jp co.nz co.uk co.za com.au com.br com.cn "
@@ -116,8 +116,8 @@ def _ascii(value: str) -> str:
 
 
 def name_tokens(name: str) -> tuple[str, ...]:
-    """Mots du nom, sans accents, ponctuation ni forme juridique."""
-    # « S.A.S. » et « S.A » deviennent « sas » et « sa » avant le découpage.
+    """Return the words of the name, without accents, punctuation or legal form."""
+    # "S.A.S." and "S.A" become "sas" and "sa" before splitting.
     compact = _DOTTED.sub(lambda found: found.group(1).replace(".", ""), _ascii(name))
     words = [word for word in _NOT_WORD.split(compact) if word]
     kept = [word for word in words if word not in LEGAL_FORMS]
@@ -129,7 +129,7 @@ def normalize_name(name: str) -> str:
 
 
 def name_similarity(first: str, second: str) -> float:
-    """Proximité de deux noms, de 0 à 1 : mots communs ou orthographe proche."""
+    """Return how close two names are, from 0 to 1: shared words or similar spelling."""
     a, b = name_tokens(first), name_tokens(second)
     if not a or not b:
         return 0.0
@@ -141,7 +141,7 @@ def name_similarity(first: str, second: str) -> float:
 
 
 def registrable_domain(value: str) -> str | None:
-    """Domaine enregistré d'une URL, d'un hôte ou d'une adresse e-mail."""
+    """Return the registrable domain of a URL, a host or an e-mail address."""
     text = value.strip().lower()
     if not text:
         return None
@@ -166,7 +166,7 @@ def _luhn(digits: str) -> bool:
 
 
 def siren_of(legal_id: str) -> str | None:
-    """SIREN d'un SIREN, d'un SIRET ou d'un numéro de TVA français, s'il est valide."""
+    """Return the SIREN of a SIREN, a SIRET or a French VAT number, if it is valid."""
     compact = re.sub(r"[\s.-]", "", legal_id.upper())
     vat = _FRENCH_VAT.fullmatch(compact)
     digits = vat.group(1) if vat else (compact if compact.isdigit() else "")
@@ -179,14 +179,14 @@ def siren_of(legal_id: str) -> str | None:
 
 @dataclass(frozen=True)
 class CompanyFacts:
-    """Ce qui identifie une société, d'un côté ou de l'autre."""
+    """What identifies a company, on either side."""
 
     name: str
     website: str = ""
     emails: tuple[str, ...] = ()
     legal_id: str = ""
     country: str = ""
-    """Code ISO à deux lettres, s'il est connu."""
+    """Two-letter ISO code, if known."""
 
     @property
     def domains(self) -> frozenset[str]:
@@ -242,7 +242,7 @@ def _by_name_and_domain(first: CompanyFacts, second: CompanyFacts) -> Score:
 
 
 def score(first: CompanyFacts, second: CompanyFacts) -> Score:
-    """Confiance que ``first`` et ``second`` sont la même société."""
+    """Return the confidence that ``first`` and ``second`` are the same company."""
     sirens = first.siren, second.siren
     if all(sirens):
         if sirens[0] == sirens[1]:
@@ -269,7 +269,7 @@ class Candidate[Key]:
 def ranked[Key](
     subject: CompanyFacts, others: Iterable[tuple[Key, CompanyFacts]]
 ) -> list[Candidate[Key]]:
-    """Candidats d'au moins ``FLOOR``, du plus sûr au moins sûr."""
+    """Return the candidates scoring at least ``FLOOR``, from most to least certain."""
     scored = [Candidate(key, facts, score(subject, facts)) for key, facts in others]
     kept = [candidate for candidate in scored if candidate.score.value >= FLOOR]
     return sorted(kept, key=lambda candidate: candidate.score.value, reverse=True)
@@ -283,7 +283,7 @@ class Person:
 
 
 def same_person(first: Person, second: Person) -> bool:
-    """Même personne : même e-mail, ou même nom quand l'un des deux n'a pas d'e-mail."""
+    """Same person: same e-mail, or same name when either of them has no e-mail."""
     emails = first.email.strip().lower(), second.email.strip().lower()
     if all(emails):
         return emails[0] == emails[1]

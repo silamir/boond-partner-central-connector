@@ -49,7 +49,7 @@ def run(coroutine: Any) -> Any:
 
 
 class FakeAceReader:
-    """Lecture Partner Central : opportunités par identifiant, et liste récente."""
+    """Partner Central reads: opportunities by ID, and the recent list."""
 
     def __init__(self, *opportunities: dict[str, Any], broken: str | None = None) -> None:
         self.opportunities = {o["Id"]: o for o in opportunities}

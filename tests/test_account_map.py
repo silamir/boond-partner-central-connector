@@ -1,4 +1,4 @@
-"""Carte des comptes (MAP-01) : sociétés, opportunités et leads fictifs."""
+"""Account map: fictitious companies, opportunities and leads."""
 
 import asyncio
 from datetime import date
@@ -65,7 +65,7 @@ class MapReader(FakeLeadReader):
 
 @pytest.fixture
 def boond_api() -> FakeBoond:
-    """Jeu de démo : cinq sociétés au flag ``DEMO``, et une société réelle hors démo."""
+    """Demo set: five companies with the ``DEMO`` flag, and one real company outside it."""
     api = FakeBoond()
     names = {
         7540: ("Altiplano Énergie", "altiplano-energie"),
@@ -158,7 +158,7 @@ def test_demo_map_classifies_each_demo_company(
     assert accounts["Eole Conseil"].next_action == (
         "Chercher une composante AWS dans « Refonte de l'intranet » (Boond 2989)"
     )
-    # Une opportunité ACE et un lead sans société de démo ; la société réelle n'est jamais lue.
+    # One ACE opportunity and one lead without a demo company; the real company is never read.
     assert found.unmapped == {
         "ace_opportunities": 1,
         "leads": 1,
@@ -184,7 +184,7 @@ def test_a_linked_ace_opportunity_is_followed_until_its_close_date(
     delta = by_name(build(boond_api, reader, table))["Delta Mobilités"]
     assert delta.status is Status.ACTIVE_CO_SELL
     assert delta.next_action == "Suivre l'opportunité ACE O2 (étape Prospect)"
-    assert delta.boond == ()  # déclarée : plus à déclarer
+    assert delta.boond == ()  # declared: nothing left to declare
     late = by_name(build(boond_api, reader, table, today=date(2027, 2, 1)))["Delta Mobilités"]
     assert late.next_action == (
         "Mettre à jour la date de clôture de l'opportunité ACE O2, dépassée depuis le 29/01/2027"
@@ -217,7 +217,7 @@ def test_a_link_outside_the_demo_companies_is_not_mapped(
         Action.OPPORTUNITY_TO_ACE,
     )
     found = build(boond_api, reader, table)
-    # Lié ailleurs : pas de rapprochement par le nom.
+    # Linked elsewhere: no match by name.
     assert by_name(found)["Brisach Santé"].status is Status.TO_REGISTER
     assert found.unmapped["ace_opportunities"] == 2
 
@@ -277,7 +277,7 @@ def test_the_whole_boond_is_mapped_outside_demo(
     found = build(boond_api, reader, table, demo_only=False)
     accounts = by_name(found)
     assert accounts["Société Réelle SA"].status is Status.TO_REGISTER
-    # Client ACE et lead trouvés dans tout Boond, sans opportunité ouverte.
+    # ACE customer and lead found anywhere in Boond, with no open opportunity.
     assert accounts["Inconnue SAS"].ace == ("O3",)
     assert accounts["Fjord Assurances"].leads == ("eng-2",)
     assert found.unmapped == {
@@ -303,7 +303,7 @@ def test_opportunities_are_read_page_by_page(
     found = build(boond_api, reader, table)
     assert len(found.accounts) == 5
     pages = [args["page"] for tool, args in boond_api.calls if tool == "boond_opportunities_search"]
-    assert pages == [1, 2]  # quatre opportunités de démo ouvertes, deux par page
+    assert pages == [1, 2]  # four open demo opportunities, two per page
 
 
 def test_reading_stops_at_the_page_ceiling(

@@ -1,29 +1,28 @@
-"""Carte des comptes Boond (MAP-01).
+"""Boond account map.
 
-Chaque société Boond du périmètre reçoit un statut co-sell et une prochaine
-action, par des règles fixes (pas par Claude). Le premier statut qui
-s'applique l'emporte :
+Each Boond company in scope gets a co-sell status and a next action, from
+fixed rules (not from Claude). The first status that applies wins:
 
-1. ``active_co_sell`` : une opportunité ACE ouverte est liée (table) à l'une
-    de ses opportunités Boond, ou son client est sûrement cette société ;
-2. ``to_register`` : une opportunité Boond ouverte porte l'outil AWS
-    (``Settings.aws_tool``, « aws » par défaut) sans être déclarée dans ACE
-    (même règle qu'``ace_candidates``) ;
-3. ``lead_to_work`` : un lead Partner Central lui est lié, ou est sûrement
-    cette société, sans avoir été refusé ;
-4. ``no_signal`` : une opportunité Boond ouverte, sans composante AWS.
+1. ``active_co_sell``: an open ACE opportunity is linked (table) to one of
+    its Boond opportunities, or its customer is most likely this company;
+2. ``to_register``: an open Boond opportunity carries the AWS tool
+    (``Settings.aws_tool``, "aws" by default) without being declared in ACE
+    (same rule as ``ace_candidates``);
+3. ``lead_to_work``: a Partner Central lead is linked to it, or is most
+    likely this company, and has not been rejected;
+4. ``no_signal``: an open Boond opportunity, with no AWS component.
 
-« Sûrement » : score de rapprochement d'au moins ``matching.THRESHOLD``.
+"Most likely": a match score of at least ``matching.THRESHOLD``.
 
-Périmètre : les sociétés qui ont un signal AWS ou une opportunité Boond
-ouverte (états Boond des étapes ACE ouvertes, d'après ``Settings.boond_states``).
-Avec un flag de périmètre (``Settings.accounts_flag``), seulement les sociétés
-qui le portent, par exemple le jeu de démo d'un Boond de test qui contient
-de vrais clients. Sans flag, un client ACE ou un lead absent du périmètre est
-cherché dans tout Boond.
+Scope: the companies that have an AWS signal or an open Boond opportunity
+(Boond states of the open ACE stages, per ``Settings.boond_states``). With a
+scope flag (``Settings.accounts_flag``), only the companies that carry it, for
+example the demo set of a test Boond that holds real customers. Without a
+flag, an ACE customer or a lead outside the scope is searched for in all of
+Boond.
 
-Sont lus : les opportunités ACE du catalog, et les ``MAX_LEADS`` leads les
-plus récents.
+Read: the ACE opportunities in the catalog, and the ``MAX_LEADS`` most recent
+leads.
 """
 
 import asyncio
@@ -69,7 +68,7 @@ STATUS_LABELS: Final[Mapping[Status, str]] = {
 
 @dataclass
 class Signals:
-    """Ce que l'on sait d'une société."""
+    """What is known about a company."""
 
     ace: list[AceSignal] = field(default_factory=list)
     to_register: list[AceCandidate] = field(default_factory=list)
@@ -107,11 +106,11 @@ class Account:
 class AccountMap:
     accounts: tuple[Account, ...]
     scope_flag: str | None
-    """Flag Boond qui délimite le périmètre ; aucun : toutes les sociétés à signal."""
+    """Boond flag that bounds the scope; none: every company with a signal."""
     catalog: str
     generated_on: date
     unmapped: Mapping[str, int] = field(default_factory=dict)
-    """Signaux sans société Boond du périmètre, par nature (comptes seulement)."""
+    """Signals without a Boond company in scope, by kind (counts only)."""
 
     def of(self, status: Status) -> list[Account]:
         return [account for account in self.accounts if account.status is status]
@@ -127,7 +126,7 @@ class AccountMap:
         }
 
 
-# ---- Classement ----
+# ---- Classification ----
 
 
 def _date(value: date) -> str:
@@ -188,7 +187,7 @@ def status_of(signals: Signals) -> Status:
 
 
 def classify(company: Ref, name: str, signals: Signals, today: date) -> Account:
-    """Statut et prochaine action de ``company`` ; ``signals`` n'est jamais vide."""
+    """Status and next action of ``company``; ``signals`` is never empty."""
     status = status_of(signals)
     boond_ids = dict.fromkeys(
         [c.opportunity.id for c in signals.to_register] + [o.ref.id for o in signals.opportunities]
@@ -204,7 +203,7 @@ def classify(company: Ref, name: str, signals: Signals, today: date) -> Account:
     )
 
 
-# ---- Carte ----
+# ---- Map ----
 
 
 def group(
@@ -213,7 +212,7 @@ def group(
     ace: Iterable[AceSignal],
     leads: Iterable[LeadSignal],
 ) -> dict[Ref, Signals]:
-    """Signaux de chaque société, à partir des opportunités Boond de son périmètre."""
+    """Signals of each company, built from the Boond opportunities in scope."""
     by_company: dict[Ref, Signals] = defaultdict(Signals)
     companies = {o.ref: o.company for o in opportunities if o.company is not None}
     for opportunity in opportunities:
@@ -234,7 +233,7 @@ STATUS_ORDER: Final = {status: rank for rank, status in enumerate(Status)}
 async def _open_in_scope(
     sources: Sources, companies: Companies, settings: Settings
 ) -> tuple[list[BoondOpportunity], list[BoondOpportunity]]:
-    """Opportunités Boond ouvertes lues, et celles d'une société du périmètre."""
+    """Open Boond opportunities read, and those of a company in scope."""
     name = settings.accounts_flag
     flag = await flag_id(sources.boond, name) if name else None
     if flag is not None:
@@ -246,7 +245,7 @@ async def _open_in_scope(
 
 
 async def build_account_map(sources: Sources, *, settings: Settings, today: date) -> AccountMap:
-    """Carte des comptes du périmètre : avec un flag de périmètre, ses seules sociétés."""
+    """Account map of the scope: with a scope flag, only the companies that carry it."""
     companies = Companies(sources.boond, search_everywhere=settings.accounts_flag is None)
     found, scoped = await _open_in_scope(sources, companies, settings)
     reader, store = sources.partner_central, sources.store

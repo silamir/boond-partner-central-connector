@@ -123,7 +123,7 @@ def test_post_creates_a_note_flagged_for_review(
     assert created["typeOf"] == 50
     assert created["opportunityId"] == "2986"
     assert "companyId" not in created
-    assert "title" not in created  # Boond le remplace par le nom de la fiche
+    assert "title" not in created  # Boond replaces it with the record's name
     assert "Déclarer dans ACE." in created["text"]
     assert boond_api.flags_on(action) == {2}
 

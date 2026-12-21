@@ -1,4 +1,4 @@
-"""Doublures communes aux tests de l'agent."""
+"""Test doubles shared by the agent tests."""
 
 from collections.abc import AsyncIterator, Iterable
 from datetime import UTC, datetime
@@ -46,7 +46,7 @@ class FakeRunner:
 
 
 class FakeClaude:
-    """Client Claude dont le tool runner rejoue des messages préparés."""
+    """Claude client whose tool runner replays prepared messages."""
 
     def __init__(self, *messages: BetaMessage) -> None:
         self.requests: list[dict[str, Any]] = []
@@ -59,7 +59,7 @@ class FakeClaude:
 
 
 class FakeReader:
-    """``PartnerCentralReader`` qui note ses appels."""
+    """``PartnerCentralReader`` that records its calls."""
 
     catalog = "Sandbox"
 

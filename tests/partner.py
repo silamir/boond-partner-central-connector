@@ -1,4 +1,4 @@
-"""Partenaire d'exemple des tests : réglages et accès à Partner Central."""
+"""Example partner for the tests: settings and access to Partner Central."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
@@ -15,16 +15,16 @@ BOOND_STATES: Mapping[int, str] = {
     **dict.fromkeys((1, 5, 20, 21, 24), "Launched"),
     **dict.fromkeys((2, 3, 16), "Closed Lost"),
 }
-"""Étape ACE de chaque état du dictionnaire Boond d'exemple."""
+"""ACE stage of each state of the example Boond dictionary."""
 
 SETTINGS = Settings(partner="Exemple Conseil", boond_states=BOOND_STATES)
 DEMO_SETTINGS = replace(SETTINGS, accounts_flag="DEMO")
-"""Carte des comptes limitée aux sociétés du jeu de démo (flag ``DEMO``)."""
+"""Account map limited to the companies of the demo dataset (``DEMO`` flag)."""
 
 
 @dataclass(frozen=True)
 class Access:
-    """Accès à Partner Central, comme ``PartnerCentralAccess`` le décrit."""
+    """Access to Partner Central, as ``PartnerCentralAccess`` describes it."""
 
     partner_central_role_arn: str | None = "arn:aws:iam::111111111111:role/partner-central"
     partner_central_external_id: str | None = "external-id-example"

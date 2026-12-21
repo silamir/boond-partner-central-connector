@@ -1,24 +1,23 @@
-"""Hygiène du pipeline (HYG-01) : écarts entre Boond et ACE, opportunités dormantes.
+"""Pipeline hygiene: gaps between Boond and ACE, dormant opportunities.
 
-Les paires viennent des liens écrits dans la table (rapprochements validés et
-déclarations ACE) : pour chaque opportunité ACE du catalog, l'index par objet
-Partner Central donne l'opportunité Boond liée. Rien n'est écrit : ce module ne
-fait que lire et comparer, pour la synthèse du lundi et pour Claude.
+Pairs come from the links written in the table (confirmed matches and ACE
+declarations): for each ACE opportunity in the catalog, the index by Partner
+Central object gives the linked Boond opportunity. Nothing is written: this module
+only reads and compares, for the Monday digest and for Claude.
 
-Écarts relevés sur une paire :
+Gaps found on a pair:
 
-- **étape** : l'étape ACE ne correspond pas à l'étape Boond, d'après la
-    correspondance du partenaire (``Settings.boond_states`` ; les états Boond
-    hors co-sell ne se comparent pas) ;
-- **date de clôture** : la date ACE diffère de celle de Boond, pour une
-    opportunité encore ouverte des deux côtés ;
-- **montant** : ACE n'a pas de dépense AWS estimée alors que l'opportunité est
-    ouverte. Le montant Boond (prestations, en euros) et la dépense ACE
-    (consommation AWS mensuelle, en dollars) ne mesurent pas la même chose : ils
-    ne se comparent pas en valeur.
+- **stage**: the ACE stage does not match the stage of the Boond state, per the
+    partner's state mapping (``Settings.boond_states``; Boond states outside
+    co-sell are not compared);
+- **close date**: the ACE date differs from the Boond one, for an opportunity
+    still open on both sides;
+- **amount**: ACE has no estimated AWS spend while the opportunity is open. The
+    Boond amount (services, in euros) and the ACE spend (monthly AWS consumption,
+    in dollars) do not measure the same thing: their values are not compared.
 
-Une opportunité ouverte est **dormante** quand elle n'a pas changé depuis
-``DORMANT_AFTER``, d'un côté comme de l'autre.
+An open opportunity is **dormant** when it has not changed for
+``DORMANT_AFTER``, on either side.
 """
 
 import asyncio
@@ -34,7 +33,7 @@ from boond_partner_central.partner_central_reader import PartnerCentralReader
 from boond_partner_central.review_queue import ToolCaller
 
 DORMANT_AFTER: Final = timedelta(days=30)
-"""Seuil d'inactivité : sans changement depuis ce délai, une opportunité ouverte dort."""
+"""Inactivity threshold: an open opportunity unchanged for this long is dormant."""
 
 OPEN_ACE_STAGES: Final = frozenset(
     {"Prospect", "Qualified", "Technical Validation", "Business Validation", "Committed"}
@@ -64,7 +63,7 @@ class AceSide:
 
     @classmethod
     def from_summary(cls, summary: Mapping[str, Any]) -> "AceSide":
-        """Côté ACE d'un résumé ``ListOpportunities``."""
+        """ACE side of a ``ListOpportunities`` summary."""
         life_cycle = summary.get("LifeCycle") or {}
         spends = (summary.get("Project") or {}).get("ExpectedCustomerSpend") or []
         amounts = [float(spend["Amount"]) for spend in spends if spend.get("Amount")]
@@ -89,15 +88,15 @@ class BoondSide:
     updated: datetime | None
 
     ace_stage: str | None
-    """Étape ACE qui correspond à l'état Boond ; aucune pour un état hors co-sell."""
+    """ACE stage matching the Boond state; none for a state outside co-sell."""
 
     @classmethod
     def from_record(
         cls, ref: Ref, data: Mapping[str, Any], states: Mapping[int, str]
     ) -> "BoondSide":
-        """Côté Boond d'une vue ``boond_opportunities_information``.
+        """Boond side of a ``boond_opportunities_information`` view.
 
-        ``states`` donne l'étape ACE de chaque état Boond (``Settings.boond_states``).
+        ``states`` gives the ACE stage of each Boond state (``Settings.boond_states``).
         """
         raw = attribute(data, "state")
         state = int(raw) if raw.lstrip("-").isdigit() else None
@@ -113,7 +112,7 @@ class BoondSide:
 @dataclass(frozen=True)
 class Gap:
     kind: str
-    """``stage``, ``close_date``, ``spend``, ``dormant`` ou ``boond_unreadable``."""
+    """``stage``, ``close_date``, ``spend``, ``dormant`` or ``boond_unreadable``."""
     boond: str | None
     ace: str | None
 
@@ -123,7 +122,7 @@ def dormant(updated: datetime | None, now: datetime) -> bool:
 
 
 def compare(boond: BoondSide, ace: AceSide, now: datetime) -> list[Gap]:
-    """Écarts entre une opportunité Boond et l'opportunité ACE qui lui est liée."""
+    """Gaps between a Boond opportunity and the ACE opportunity linked to it."""
     gaps = []
     expected = boond.ace_stage
     if expected is not None and expected != ace.stage:
@@ -146,12 +145,12 @@ def _iso(value: date | None) -> str | None:
 class PairReview:
     ace: AceSide
     boond: BoondSide | None
-    """Opportunité Boond liée ; absente si l'opportunité ACE n'est liée à rien."""
+    """Linked Boond opportunity; absent if the ACE opportunity is linked to nothing."""
     gaps: list[Gap]
 
 
 async def state_labels(client: ToolCaller) -> dict[int, str]:
-    """Libellés des états d'opportunité Boond, pour l'affichage."""
+    """Labels of the Boond opportunity states, for display."""
     try:
         entries = json.loads(
             await call(
@@ -174,9 +173,9 @@ async def review_pipeline(
     now: datetime,
     states: Mapping[int, str],
 ) -> list[PairReview]:
-    """Chaque opportunité ACE du catalog, avec son opportunité Boond liée et ses écarts.
+    """Each ACE opportunity in the catalog, with its linked Boond opportunity and its gaps.
 
-    Une opportunité ACE sans lien n'est comparée à rien : seule sa dormance compte.
+    An ACE opportunity without a link is compared to nothing: only its dormancy counts.
     """
     summaries = await asyncio.to_thread(reader.list_opportunities)
     reviews = []

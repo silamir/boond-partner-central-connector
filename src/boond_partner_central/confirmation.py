@@ -1,20 +1,17 @@
-"""Validation n° 2 : confirmer dans Boond l'écriture demandée à Partner Central (AGT-04).
+"""Second validation: confirm in Boond the write requested from Partner Central.
 
-Une proposition validée dans Boond (``boond_partner_central.review``) n'est pas encore écrite.
-L'écriture est demandée à l'agent MCP Partner Central d'AWS, qui la prépare et
-attend une approbation (``requires_approval``). ``request_confirmation`` recopie
-alors dans une seconde action Boond ce que Partner Central va écrire exactement,
-avec le flag « ACE à confirmer », et note dans la table la session et les
-appels d'outil en attente (état ``confirming``).
+A proposal validated in Boond (``boond_partner_central.review``) is not written yet. The
+write is requested from the AWS Partner Central agent (over MCP), which prepares it and waits
+for an approval (``requires_approval``). ``request_confirmation`` then copies into a second
+Boond action exactly what Partner Central is going to write, with the "ACE à confirmer"
+flag, and records in the table the session and the pending tool calls (``confirming``
+state).
 
-Le commercial remplace ce flag par « ACE confirmé », ou par « ACE refusé » avec
-le motif. Au run suivant, ``sync_confirmations`` reprend la session Partner
-Central et y répond : l'écriture n'est approuvée qu'après « ACE confirmé ».
-Une session Partner Central dure 48 heures : sans réponse avant
-``CONFIRMATION_TTL``, la demande est close en erreur (``confirmation_expired``)
-et l'écriture devra être demandée de nouveau.
-
-Décision et parcours : ``docs/decisions/agt-04-validation-n2.md``.
+The salesperson replaces this flag with "ACE confirmé", or with "ACE refusé" and the reason.
+On the next run, ``sync_confirmations`` resumes the Partner Central session and answers it:
+the write is approved only after "ACE confirmé". A Partner Central session lasts 48 hours:
+without an answer before ``CONFIRMATION_TTL``, the request is closed in error
+(``confirmation_expired``) and the write has to be requested again.
 """
 
 import asyncio
@@ -46,39 +43,39 @@ from boond_partner_central.mappings import (
 from boond_partner_central.review_queue import BoondReviewQueue, Draft, ReviewError, Verdict
 
 CONFIRMATION_TTL = timedelta(hours=47)
-"""Délai de confirmation, sous les 48 heures d'une session Partner Central."""
+"""Time allowed for a confirmation, under the 48 hours of a Partner Central session."""
 
 REFUSAL = "Écriture refusée par le commercial dans Boond (validation n° 2)."
 
 TargetOf = Callable[[Proposal, Reply], Ref | None]
-"""Objet écrit, d'après la proposition et la réponse finale de Partner Central."""
+"""Written object, from the proposal and the final reply of Partner Central."""
 
 AfterWrite = Callable[[Proposal, Ref], Awaitable[None]]
-"""Ce qui suit une écriture notée dans la table, par exemple son report dans Boond."""
+"""What follows a write recorded in the table, for example reporting it in Boond."""
 
 FollowUp = Callable[[Proposal, Ref], str | None]
-"""Écriture suivante à demander dans la même session une fois ``Ref`` écrit, ou ``None``.
+"""Next write to request in the same session once ``Ref`` is written, or ``None``.
 
-Par exemple la soumission à AWS d'une opportunité qui vient d'être créée : elle
-a sa propre confirmation dans Boond. Une seule étape suivante par proposition.
+For example the submission to AWS of an opportunity that has just been created: it has its
+own confirmation in Boond. Only one next step per proposal.
 """
 
 LINK_ONLY = frozenset({Action.OPPORTUNITY_TO_ACE})
-"""Actions dont un rapprochement validé n'écrit rien dans Partner Central."""
+"""Actions for which a validated match writes nothing to Partner Central."""
 
 
 def known_target(proposal: Proposal, reply: Reply) -> Ref | None:
-    """Cible déjà connue de la proposition (mise à jour d'un objet existant)."""
+    """Target already known from the proposal (update of an existing object)."""
     return proposal.target
 
 
 def render_writes(
     writes: list[PendingWrite], expected: Mapping[str, Any] | None = None
 ) -> list[str]:
-    """Écritures en attente, champ par champ, pour le commercial.
+    """Pending writes, field by field, for the salesperson.
 
-    ``expected`` est le brouillon validé à la validation n° 1 : ses écarts avec
-    la première écriture préparée par Partner Central sont montrés d'abord.
+    ``expected`` is the draft validated at the first validation: its gaps with the first
+    write prepared by Partner Central are shown first.
     """
     first = writes[0] if writes else None
     lines = (
@@ -98,13 +95,13 @@ def _now() -> datetime:
 
 @dataclass(frozen=True)
 class Relay:
-    """Ce que le relais de la validation n° 2 relie : la table, Boond et Partner Central."""
+    """What the second validation relay connects: the table, Boond and Partner Central."""
 
     store: MappingStore
     queue: BoondReviewQueue
     partner_central: PartnerCentralAgent
     validator: Ref | None
-    """Ressource Boond où poser une confirmation sans fiche Boond (nouveau lead)."""
+    """Boond resource on which to post a confirmation that has no Boond record (new lead)."""
     now: Callable[[], datetime] = _now
     after_write: AfterWrite | None = None
     follow_up: FollowUp | None = None
@@ -116,12 +113,11 @@ async def request_confirmation(
     instruction: str,
     expected: Mapping[str, Any] | None = None,
 ) -> Ref | None:
-    """Demande l'écriture de ``proposal`` à Partner Central et pose sa confirmation dans Boond.
+    """Request the write of ``proposal`` from Partner Central and post its confirmation in Boond.
 
-    ``expected`` est le brouillon validé, pour montrer ses écarts avec ce que
-    Partner Central va écrire. Renvoie l'action Boond de confirmation, ou
-    ``None`` si la demande échoue : la proposition passe alors en erreur, avec
-    un code court.
+    ``expected`` is the validated draft, to show its gaps with what Partner Central is going
+    to write. Return the Boond confirmation action, or ``None`` if the request fails: the
+    proposal then goes into error, with a short code.
     """
     if proposal.state not in (State.VALIDATED, State.ERROR):
         raise ValueError(f"{proposal.subject.describe(proposal.version)} : pas validée")
@@ -139,12 +135,12 @@ async def request_confirmation(
 
 
 async def link_without_write(relay: Relay, proposal: Proposal, found: Ref | None = None) -> bool:
-    """Rapprochement validé : rien à écrire dans Partner Central, le lien est noté.
+    """Validated match: nothing to write to Partner Central, the link is recorded.
 
-    Seulement pour une proposition validée (``LINK_ONLY``) qui désigne déjà son
-    objet ACE, ou dont l'objet existe déjà dans ACE (``found``, par exemple une
-    opportunité qui porte l'identifiant Boond) : la validation n° 2 ne porte
-    que sur une écriture dans Partner Central, et il n'y en a aucune ici.
+    Only for a validated proposal (``LINK_ONLY``) that already points to its ACE object, or
+    whose object already exists in ACE (``found``, for example an opportunity that carries
+    the Boond ID): the second validation only covers a write to Partner Central, and there is
+    none here.
     """
     target = proposal.target or found
     if proposal.state is not State.VALIDATED or target is None:
@@ -157,7 +153,7 @@ async def link_without_write(relay: Relay, proposal: Proposal, found: Ref | None
 
 
 async def _after_write(relay: Relay, proposal: Proposal, target: Ref) -> bool:
-    """Suite d'une écriture ; ``False`` si elle échoue (l'écriture reste notée)."""
+    """Follow-up of a write; ``False`` if it fails (the write stays recorded)."""
     if relay.after_write is None:
         return True
     try:
@@ -174,7 +170,7 @@ async def _post(
     expected: Mapping[str, Any] | None = None,
     created: Ref | None = None,
 ) -> Ref:
-    """Pose dans Boond les écritures en attente de ``reply`` et note leur confirmation."""
+    """Post in Boond the pending writes of ``reply`` and record their confirmation."""
     subject, version = proposal.subject, proposal.version
     draft = Draft(subject, version, "confirmation", proposal.target)
     anchor = await relay.queue.anchor_for(draft, relay.validator)
@@ -199,9 +195,9 @@ class Confirmations:
     expired: list[str] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)
     unreported: list[str] = field(default_factory=list)
-    """Écritures faites mais pas reportées dans Boond."""
+    """Writes done but not reported in Boond."""
     incomplete: list[str] = field(default_factory=list)
-    """Écrites, mais l'étape suivante (la soumission) n'a pas pu être faite."""
+    """Written, but the next step (the submission) could not be done."""
     pending: int = 0
 
 
@@ -229,7 +225,7 @@ class _Sync:
             await self._reject(session, confirmation)
             self.done.refused.append(described)
             if confirmation.created is not None:
-                # L'étape refusée suit une création faite : le lien reste vrai.
+                # The refused step follows a completed creation: the link stays valid.
                 await self._write(proposal, confirmation.created, self.done.incomplete)
                 return
             actor = f"boond:action:{confirmation.action.id}"
@@ -245,7 +241,7 @@ class _Sync:
         await self._settle(proposal, confirmation, reply)
 
     async def _settle(self, proposal: Proposal, confirmation: Confirmation, reply: Reply) -> None:
-        """Après approbation : écrit, nouvelle confirmation à demander, ou échec."""
+        """After approval: written, new confirmation to request, or failure."""
         if reply.status is Status.REQUIRES_APPROVAL and reply.pending:
             await self._ask_again(proposal, confirmation, reply, confirmation.created)
             return
@@ -261,7 +257,7 @@ class _Sync:
         await self._write(proposal, target, self.done.written)
 
     async def _follow(self, proposal: Proposal, confirmation: Confirmation, target: Ref) -> bool:
-        """Demande l'étape suivante de ``target`` ; ``True`` si sa confirmation est posée."""
+        """Request the next step for ``target``; ``True`` if its confirmation is posted."""
         follow_up = self.relay.follow_up
         instruction = await asyncio.to_thread(follow_up, proposal, target) if follow_up else None
         if instruction is None:
@@ -291,7 +287,7 @@ class _Sync:
         self.done.pending += 1
 
     async def _write(self, proposal: Proposal, target: Ref, bucket: list[str]) -> None:
-        """Note l'écriture de ``target`` et la reporte."""
+        """Record the write of ``target`` and report it."""
         described = proposal.subject.describe(proposal.version)
         await asyncio.to_thread(
             self.relay.store.mark_written, proposal.subject, proposal.version, target
@@ -301,14 +297,14 @@ class _Sync:
             self.done.unreported.append(described)
 
     async def _approve(self, session: PartnerCentralAgent, confirmation: Confirmation) -> Reply:
-        first, *others = confirmation.tool_use_ids  # jamais vide (``Confirmation``)
+        first, *others = confirmation.tool_use_ids  # never empty (``Confirmation``)
         reply = await session.answer(first, Decision.APPROVE)
         for tool_use_id in others:
             reply = await session.answer(tool_use_id, Decision.APPROVE)
         return reply
 
     async def _reject(self, session: PartnerCentralAgent, confirmation: Confirmation) -> None:
-        # Le refus vaut dans la table même si la session Partner Central a expiré.
+        # The refusal holds in the table even if the Partner Central session has expired.
         for tool_use_id in confirmation.tool_use_ids:
             try:
                 await session.answer(tool_use_id, Decision.REJECT, REFUSAL)
@@ -322,7 +318,7 @@ class _Sync:
             self.closing.append(confirmation.action)
         bucket.append(proposal.subject.describe(proposal.version))
         if confirmation.created is not None:
-            # L'étape en échec suit une création faite : le lien reste vrai.
+            # The failed step follows a completed creation: the link stays valid.
             await self._write(proposal, confirmation.created, self.done.incomplete)
             return
         await asyncio.to_thread(
@@ -331,10 +327,10 @@ class _Sync:
 
 
 async def sync_confirmations(relay: Relay, target_of: TargetOf = known_target) -> Confirmations:
-    """Reporte les confirmations données dans Boond, et répond à Partner Central.
+    """Carry over the confirmations given in Boond, and answer Partner Central.
 
-    Toutes les réponses sont données avant de toucher aux flags : un échec de
-    Boond à ce moment ne laisse aucune confirmation de côté.
+    All answers are given before any flag is touched: a Boond failure at that point leaves
+    no confirmation behind.
     """
     waiting = await asyncio.to_thread(lambda: list(relay.store.in_state(State.CONFIRMING)))
     awaiting = [(p, p.confirmation) for p in waiting if p.confirmation is not None]
@@ -345,6 +341,6 @@ async def sync_confirmations(relay: Relay, target_of: TargetOf = known_target) -
         try:
             await sync.handle(proposal, confirmation, verdict)
         except TransitionRefused:
-            continue  # la proposition a changé depuis la lecture : rien à reporter
+            continue  # the proposal changed since it was read: nothing to carry over
     await relay.queue.close(sync.closing, confirmation=True)
     return sync.done

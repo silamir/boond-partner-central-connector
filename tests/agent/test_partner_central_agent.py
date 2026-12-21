@@ -193,7 +193,7 @@ def test_a_creation_is_read_from_the_approval_request_not_from_thinking() -> Non
     reply = parse_reply(
         answered(
             use("tooluse_c1", "thinking"),
-            {"type": "citation", "content": {}},  # type de bloc inconnu : ignoré
+            {"type": "citation", "content": {}},  # unknown block type: ignored
             approval_request(request),
             status="requires_approval",
         )
@@ -243,7 +243,7 @@ def test_a_write_request_stays_pending_until_a_human_answers() -> None:
     reply = asyncio.run(agent(client).resume(None).request_write("Change O1"))
     assert reply.status is Status.REQUIRES_APPROVAL
     assert [w.tool_use_id for w in reply.pending] == ["t3"]
-    assert len(client.calls) == 1  # aucun refus automatique
+    assert len(client.calls) == 1  # no automatic rejection
 
 
 def test_another_connection_resumes_a_session_by_its_id() -> None:

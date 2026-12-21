@@ -1,10 +1,10 @@
-"""Outil de Claude pour la carte des comptes (MAP-01, MAP-02), en lecture seule.
+"""Claude's tool for the account map, read only.
 
-``account_map`` classe les sociétés Boond du périmètre (``boond_partner_central.account_map``)
-et donne leur prochaine action, en JSON ou en rapport Markdown
-(``boond_partner_central.account_report``). Il ne propose et n'écrit rien. La carte est
-calculée une fois par run (``AccountMaps``) : la synthèse du lundi joint le
-même rapport que celui que Claude a lu.
+``account_map`` classifies the Boond companies in scope
+(``boond_partner_central.account_map``) and gives their next action, as JSON or
+as a Markdown report (``boond_partner_central.account_report``). It proposes and
+writes nothing. The map is computed once per run (``AccountMaps``): the Monday
+digest attaches the same report that Claude read.
 """
 
 import asyncio
@@ -24,7 +24,7 @@ from boond_partner_central.boond_records import BoondReadError
 from boond_partner_central.settings import Settings
 
 READ_ERRORS = (BotoCoreError, ClientError, MCPError, BoondReadError)
-"""Échecs de lecture de la carte (Boond, Partner Central, table)."""
+"""Read failures while building the map (Boond, Partner Central, table)."""
 
 
 def today() -> date:
@@ -32,7 +32,7 @@ def today() -> date:
 
 
 class AccountMaps:
-    """Carte des comptes du run, calculée au premier besoin puis réutilisée."""
+    """Account map of the run, computed when first needed, then reused."""
 
     def __init__(self, sources: Sources, settings: Settings) -> None:
         self._sources = sources
@@ -50,7 +50,7 @@ class AccountMaps:
 
 
 def map_tools(maps: AccountMaps) -> list[BetaAsyncFunctionTool[Any]]:
-    """Carte des comptes Boond (lecture seule)."""
+    """Boond account map (read only)."""
 
     @beta_async_tool
     async def account_map(output: Literal["json", "markdown"] = "json") -> str:

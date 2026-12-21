@@ -1,38 +1,36 @@
-"""Client de l'agent MCP Partner Central d'AWS (PC-02).
+"""Client for the AWS Partner Central MCP agent.
 
-AWS héberge un agent conversationnel sur Partner Central, exposé en MCP
-(``ENDPOINT``, service SigV4 ``partnercentral-agents-mcp``, us-east-1 seulement).
-Il agit avec l'identité de l'appelant : le client signe avec le rôle Partner
-Central du stage, limité au catalog de ce stage. Deux outils :
+AWS hosts a conversational agent on Partner Central, exposed over MCP
+(``ENDPOINT``, SigV4 service ``partnercentral-agents-mcp``, us-east-1 only).
+It acts with the caller's identity: the client signs with the configured
+Partner Central role, which is limited to the configured catalog. Two tools:
 
-- ``sendMessage`` : question en langage naturel, ou réponse à une demande
-    d'approbation ; une session (``session-<uuid>``, 48 h) garde le contexte ;
-- ``getSession`` : état de la session, en lecture.
+- ``sendMessage``: a natural-language question, or an answer to an approval
+    request; a session (``session-<uuid>``, 48 h) keeps the context;
+- ``getSession``: the state of the session, read only.
 
-Le serveur répond par un bloc texte qui contient du JSON : ``status``
-(``complete``, ``requires_approval`` ou ``error``), ``sessionId`` et des blocs
-``serverToolUse``, ``serverToolResult``, ``ASSISTANT_RESPONSE`` et
-``tool_approval_request``. Toute écriture s'arrête sur ``requires_approval``.
-Le bloc ``tool_approval_request`` porte, en texte JSON, l'outil d'écriture
-(``tool_name``, par exemple ``opportunity_creator``), son identifiant
-(``tool_use_id``) et ses paramètres (``input``) : c'est la source retenue.
-Quand ce texte n'est pas du JSON, l'écriture en attente est l'appel d'outil
-resté sans résultat, hors ``thinking`` : une création se présente comme un
-``thinking`` vide, qu'il ne faut jamais confirmer à l'aveugle (constaté le
-17/12/2026). Une session reste ouverte côté AWS : une autre connexion la
-reprend par son identifiant (``resume``), ce qui permet de confirmer au run
-suivant.
+The server replies with a text block that holds JSON: ``status``
+(``complete``, ``requires_approval`` or ``error``), ``sessionId`` and
+``serverToolUse``, ``serverToolResult``, ``ASSISTANT_RESPONSE`` and
+``tool_approval_request`` blocks. Every write stops on ``requires_approval``.
+The ``tool_approval_request`` block carries, as JSON text, the write tool
+(``tool_name``, for example ``opportunity_creator``), its identifier
+(``tool_use_id``) and its parameters (``input``): that is the source used.
+When this text is not JSON, the pending write is the tool call left without a
+result, ``thinking`` excluded: a creation shows up as an empty ``thinking``,
+which must never be confirmed blindly (observed on 2026-12-17). A session
+stays open on the AWS side: another connection resumes it by its identifier
+(``resume``), which allows confirming in the next run.
 
-**Boond Co-sell Copilot n'approuve jamais de lui-même.** ``ask``, que Claude
-utilise, refuse aussitôt toute écriture demandée et la renvoie, pour qu'elle
-passe par une proposition validée par un humain. ``request_write`` et
-``answer`` sont réservés au parcours de validation humaine
-(``boond_partner_central.confirmation``) : une écriture n'y est approuvée qu'après la
-confirmation du commercial dans Boond.
+**Boond Co-sell Copilot never approves on its own.** ``ask``, which Claude
+uses, immediately rejects any requested write and returns it, so that it goes
+through a proposal approved by a human. ``request_write`` and ``answer`` are
+reserved for the human validation flow (``boond_partner_central.confirmation``):
+there, a write is approved only after the salesperson confirms it in Boond.
 
-Quotas par compte : ``sendMessage`` 2 par minute (pointe à 10), les autres
-appels 10 par minute. Un dépassement (``-32004``) est rejoué après une attente
-croissante.
+Quotas per account: ``sendMessage`` 2 per minute (burst of 10), other calls
+10 per minute. A call over quota (``-32004``) is retried after an increasing
+wait.
 """
 
 import asyncio
@@ -54,19 +52,19 @@ from boond_partner_central.partner_central import PartnerCentralAccess, partner_
 ENDPOINT = "https://partnercentral-agents-mcp.us-east-1.api.aws/mcp"
 SERVICE = "partnercentral-agents-mcp"
 TIMEOUT_SECONDS = 300.0
-"""Une réponse de l'agent AWS prend de quelques secondes à une minute."""
+"""A reply from the AWS agent takes from a few seconds to a minute."""
 
 LIMIT_EXCEEDED = -32004
 RETRY_DELAYS_SECONDS = (15.0, 30.0, 60.0)
-"""Attentes avant de rejouer un appel refusé pour quota dépassé."""
+"""Waits before retrying a call rejected for exceeding the quota."""
 
 PROCEED = (
     "Oui. Prépare maintenant cette écriture et demande son approbation par la plateforme, "
     "sans rien changer : la décision sera donnée en réponse à cette demande d'approbation."
 )
-"""Relance quand l'agent demande la confirmation en texte au lieu de préparer l'écriture
-(constaté le 17/12/2026). Ce n'est pas une approbation : l'écriture préparée attend
-toujours la réponse donnée par ``answer``."""
+"""Follow-up sent when the agent asks for confirmation in text instead of preparing the
+write (observed on 2026-12-17). It is not an approval: the prepared write still waits
+for the answer given by ``answer``."""
 
 REJECTION = (
     "Refus automatique : Boond Co-sell Copilot n'écrit jamais dans Partner Central "
@@ -87,12 +85,12 @@ class Decision(StrEnum):
 
 
 class PartnerCentralAgentError(RuntimeError):
-    """Réponse en erreur de l'agent MCP Partner Central."""
+    """Error reply from the Partner Central MCP agent."""
 
 
 @dataclass(frozen=True)
 class PendingWrite:
-    """Écriture que l'agent AWS attend de voir approuvée."""
+    """Write that the AWS agent is waiting to see approved."""
 
     tool_use_id: str
     tool: str
@@ -105,12 +103,12 @@ class Reply:
     status: Status
     text: str
     tools: list[str]
-    """Outils Partner Central appelés par l'agent AWS (hors réflexion)."""
+    """Partner Central tools called by the AWS agent (thinking excluded)."""
     pending: list[PendingWrite]
 
 
 def _payload(result: CallToolResult) -> dict[str, Any]:
-    """JSON porté par le bloc texte de la réponse."""
+    """JSON carried by the text block of the reply."""
     text = "".join(block.text for block in result.content if isinstance(block, TextContent))
     if result.is_error:
         raise PartnerCentralAgentError(text or "erreur sans message")
@@ -119,11 +117,11 @@ def _payload(result: CallToolResult) -> dict[str, Any]:
 
 
 THINKING = "thinking"
-"""Réflexion de l'agent AWS : jamais une écriture, même restée sans résultat."""
+"""Thinking of the AWS agent: never a write, even when left without a result."""
 
 
 def _parameters(raw: Any) -> dict[str, Any]:
-    """Paramètres d'un appel d'outil : objet JSON, ou texte JSON d'un objet."""
+    """Parameters of a tool call: a JSON object, or the JSON text of an object."""
     if isinstance(raw, str):
         try:
             raw = json.loads(raw)
@@ -133,7 +131,7 @@ def _parameters(raw: Any) -> dict[str, Any]:
 
 
 def _approval(text: str) -> PendingWrite | None:
-    """Écriture décrite par le texte d'un bloc ``tool_approval_request``, s'il est en JSON."""
+    """Write described by the text of a ``tool_approval_request`` block, if it is JSON."""
     try:
         request = json.loads(text)
     except json.JSONDecodeError:
@@ -145,7 +143,7 @@ def _approval(text: str) -> PendingWrite | None:
 
 
 def parse_reply(result: CallToolResult) -> Reply:
-    """Réponse de ``sendMessage`` : texte, outils appelés, écritures en attente."""
+    """Reply of ``sendMessage``: text, tools called, pending writes."""
     payload = _payload(result)
     uses: dict[str, tuple[str, dict[str, Any]]] = {}
     done: set[str] = set()
@@ -182,7 +180,7 @@ def parse_reply(result: CallToolResult) -> Reply:
 
 
 class PartnerCentralAgent:
-    """Conversation avec l'agent MCP Partner Central, sur le catalog du stage."""
+    """Conversation with the Partner Central MCP agent, on the configured catalog."""
 
     def __init__(
         self,
@@ -196,17 +194,17 @@ class PartnerCentralAgent:
         self.session_id: str | None = None
 
     def resume(self, session_id: str | None) -> "PartnerCentralAgent":
-        """Même connexion, sur la session ``session_id`` (``None`` : nouvelle session)."""
+        """Same connection, on the session ``session_id`` (``None``: a new session)."""
         agent = PartnerCentralAgent(self._client, self._catalog, self._sleep)
         agent.session_id = session_id
         return agent
 
     async def request_write(self, instruction: str) -> Reply:
-        """Demande une écriture et laisse sa demande d'approbation en attente.
+        """Request a write and leave its approval request pending.
 
-        Réservé au parcours de validation humaine : la réponse est donnée plus
-        tard par ``answer``, après la confirmation du commercial. Si l'agent
-        répond sans rien préparer, il est relancé une fois (``PROCEED``).
+        Reserved for the human validation flow: the answer is given later by
+        ``answer``, after the salesperson confirms. If the agent replies without
+        preparing anything, it is prompted once more (``PROCEED``).
         """
         reply = await self._send([{"type": "text", "text": instruction}])
         if reply.status is Status.COMPLETE and not reply.pending:
@@ -214,7 +212,7 @@ class PartnerCentralAgent:
         return reply
 
     async def ask(self, question: str) -> Reply:
-        """Pose ``question`` ; toute écriture demandée est aussitôt refusée."""
+        """Ask ``question``; any write requested is rejected at once."""
         reply = await self._send([{"type": "text", "text": question}])
         for write in reply.pending:
             await self.answer(write.tool_use_id, Decision.REJECT, REJECTION)
@@ -223,7 +221,7 @@ class PartnerCentralAgent:
     async def answer(
         self, tool_use_id: str, decision: Decision, message: str | None = None
     ) -> Reply:
-        """Répond à une demande d'approbation (parcours de validation humaine)."""
+        """Answer an approval request (human validation flow)."""
         block: dict[str, Any] = {
             "type": "tool_approval_response",
             "toolUseId": tool_use_id,
@@ -234,7 +232,7 @@ class PartnerCentralAgent:
         return await self._send([block])
 
     async def session(self) -> dict[str, Any]:
-        """État de la session en cours (historique, variables)."""
+        """State of the current session (history, variables)."""
         if self.session_id is None:
             raise ValueError("aucune session ouverte avec l'agent Partner Central")
         arguments = {"sessionId": self.session_id, "catalog": self._catalog}
@@ -263,7 +261,7 @@ class PartnerCentralAgent:
 async def partner_central_agent(
     config: PartnerCentralAccess, base: boto3.Session
 ) -> AsyncIterator[PartnerCentralAgent]:
-    """Agent MCP Partner Central de ``config``, avec son rôle assumé depuis ``base``."""
+    """Partner Central MCP agent of ``config``, with its role assumed from ``base``."""
     session = partner_central_session(config, base)
     async with signed_mcp_session(
         ENDPOINT, session, SERVICE, config.region, TIMEOUT_SECONDS

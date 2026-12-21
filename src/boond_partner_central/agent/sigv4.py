@@ -1,9 +1,9 @@
-"""Sessions MCP signées en SigV4 (Signature Version 4 d'AWS).
+"""MCP sessions signed with SigV4 (AWS Signature Version 4).
 
-Deux serveurs MCP de l'agent n'acceptent que des requêtes signées : la Gateway
-AgentCore du serveur MCP Boond (service ``bedrock-agentcore``) et l'agent MCP
-Partner Central d'AWS (service ``partnercentral-agents-mcp``). Les deux parlent
-le transport HTTP « streamable » de MCP.
+Two of the agent's MCP servers accept only signed requests: the AgentCore
+Gateway of the Boond MCP server (service ``bedrock-agentcore``) and the AWS
+Partner Central MCP agent (service ``partnercentral-agents-mcp``). Both use
+the MCP Streamable HTTP transport.
 """
 
 from collections.abc import AsyncIterator, Generator
@@ -18,7 +18,7 @@ from mcp.client.streamable_http import streamable_http_client
 
 
 class AwsSigV4(httpx2.Auth):
-    """Signe chaque requête HTTP pour ``service`` avec les identifiants courants de ``session``."""
+    """Sign each HTTP request for ``service`` with the current credentials of ``session``."""
 
     requires_request_body = True
 
@@ -49,7 +49,7 @@ class AwsSigV4(httpx2.Auth):
 async def signed_mcp_session(
     url: str, session: boto3.Session, service: str, region: str, timeout: float
 ) -> AsyncIterator[ClientSession]:
-    """Session MCP initialisée sur ``url``, chaque requête signée pour ``service``."""
+    """MCP session initialized on ``url``, each request signed for ``service``."""
     http = httpx2.AsyncClient(auth=AwsSigV4(session, service, region), timeout=timeout)
     async with (
         http,

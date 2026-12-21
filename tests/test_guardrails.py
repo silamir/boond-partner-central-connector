@@ -1,12 +1,12 @@
-"""Garde-fou AGT-05 : rien n'est écrit dans Partner Central sans deux validations humaines.
+"""Guardrail: nothing is written to Partner Central without two human validations.
 
-Validation n° 1 : le commercial pose « ACE validé » sur l'action Boond de la
-proposition (``boond_partner_central.review``). Validation n° 2 : Partner Central prépare
-l'écriture et attend ; le commercial pose « ACE confirmé » sur l'action Boond
-qui la recopie (``boond_partner_central.confirmation``).
+First validation: the salesperson sets "ACE validé" on the Boond action of the proposal
+(``boond_partner_central.review``). Second validation: Partner Central prepares the write and
+waits; the salesperson sets "ACE confirmé" on the Boond action that copies it
+(``boond_partner_central.confirmation``).
 
-Ces tests vérifient que chaque étape est obligatoire, que seuls ces deux gestes
-débloquent une écriture, et qu'aucun autre code ne peut la débloquer.
+These tests check that each step is mandatory, that only these two gestures unlock a write,
+and that no other code can unlock it.
 """
 
 import ast
@@ -52,7 +52,7 @@ def run(coroutine: Any) -> Any:
 
 
 def modules_using(attribute: str, *, outside: str | None = None) -> set[str]:
-    """Modules de ``boond_partner_central`` qui appellent ou lisent ``x.attribute``."""
+    """Modules of ``boond_partner_central`` that call or read ``x.attribute``."""
     found = set()
     for path in SOURCE.rglob("*.py"):
         module = path.relative_to(SOURCE).as_posix()
@@ -67,11 +67,11 @@ def modules_using(attribute: str, *, outside: str | None = None) -> set[str]:
 @pytest.mark.parametrize(
     ("attribute", "only_in"),
     [
-        ("validate", {"review.py"}),  # validation n° 1 : décision lue dans Boond
-        ("request_write", {"confirmation.py"}),  # seule demande d'écriture à Partner Central
+        ("validate", {"review.py"}),  # first validation: decision read in Boond
+        ("request_write", {"confirmation.py"}),  # only write request to Partner Central
         ("await_confirmation", {"confirmation.py"}),
-        ("APPROVE", {"confirmation.py"}),  # seule approbation, après « ACE confirmé »
-        # Partner Central : après « ACE confirmé » ; Boond (leads) : après « ACE validé ».
+        ("APPROVE", {"confirmation.py"}),  # only approval, after "ACE confirmé"
+        # Partner Central: after "ACE confirmé"; Boond (leads): after "ACE validé".
         ("mark_written", {"confirmation.py", "lead_boond.py"}),
     ],
 )
@@ -80,10 +80,10 @@ def test_only_the_two_human_gestures_unlock_a_write(attribute: str, only_in: set
 
 
 def test_no_code_writes_to_partner_central_directly() -> None:
-    """Hors jeu de démo, aucune opération d'écriture de l'API Selling n'est appelée.
+    """Outside the demo dataset, no write operation of the Selling API is called.
 
-    Les écritures passent toutes par l'agent MCP Partner Central, qui attend la
-    validation n° 2. Le jeu de démo (``boond_partner_central/demo``) écrit dans ``Sandbox``.
+    All writes go through the AWS Partner Central agent (MCP), which waits for the second
+    validation. The demo dataset (``boond_partner_central/demo``) writes to ``Sandbox``.
     """
     model = botocore.session.get_session().get_service_model("partnercentral-selling")
     reads = ("Get", "List", "Search")
@@ -149,26 +149,26 @@ def test_a_write_needs_both_human_validations(
     def relay_answers() -> None:
         run(sync_confirmations(relay))
 
-    # L'agent propose : la proposition attend le commercial, rien ne part.
+    # The agent proposes: the proposal waits for the salesperson, nothing is sent.
     draft = Draft(PIPELINE, "v1", "Corriger les prochaines étapes de O1.", OPPORTUNITY)
     review = run(propose_for_review(store, queue, draft, None))
     with pytest.raises(ValueError, match="pas validée"):
         ask_partner_central()
     assert client.calls == []
 
-    # Validation n° 1 : Partner Central prépare l'écriture, sans rien écrire.
+    # First validation: Partner Central prepares the write, without writing anything.
     boond_api.decide(review, "ACE validé")
     run(sync_decisions(store, queue))
     confirmation = ask_partner_central()
     assert [name for name, _ in client.calls] == ["sendMessage"]
     assert approvals(client) == []
 
-    # Sans « ACE confirmé » seul sur l'action de confirmation, rien n'est approuvé.
+    # Without "ACE confirmé" alone on the confirmation action, nothing is approved.
     flags = boond_api.flags_on(confirmation)
     wrong_gestures: list[tuple[set[int], set[int]]] = [
-        (boond_api.flags_on(review), {CONFIRMED}),  # confirmé sur la mauvaise action
-        (flags, {VALIDATED}),  # flag de la validation n° 1
-        (flags, {CONFIRMED, REFUSED}),  # décision contradictoire
+        (boond_api.flags_on(review), {CONFIRMED}),  # confirmed on the wrong action
+        (flags, {VALIDATED}),  # flag of the first validation
+        (flags, {CONFIRMED, REFUSED}),  # contradictory decision
     ]
     for on, added in wrong_gestures:
         on.update(added)
@@ -177,12 +177,12 @@ def test_a_write_needs_both_human_validations(
         waiting = store.get(PIPELINE)
         assert waiting is not None and waiting.state is State.CONFIRMING
 
-    # Validation n° 2 : seule « ACE confirmé » reste, l'écriture est approuvée une fois.
+    # Second validation: only "ACE confirmé" remains, the write is approved once.
     flags.difference_update({REFUSED, VALIDATED, TO_CONFIRM})
     relay_answers()
     assert approvals(client) == ["tooluse_1"]
     written = store.get(PIPELINE)
     assert written is not None and written.state is State.WRITTEN
 
-    relay_answers()  # rien à rejouer
+    relay_answers()  # nothing to replay
     assert approvals(client) == ["tooluse_1"]

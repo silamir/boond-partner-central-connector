@@ -1,6 +1,6 @@
-"""Leads Partner Central simulés, au format de ``GetEngagement`` (dates déjà en ISO).
+"""Fake Partner Central leads, in the ``GetEngagement`` format (dates already in ISO).
 
-Sociétés, personnes et domaines sont fictifs.
+Companies, people and domains are fictitious.
 """
 
 from typing import Any
@@ -91,7 +91,7 @@ def prospecting(**insights: Any) -> dict[str, Any]:
 
 
 class FakeLeadReader:
-    """``PartnerCentralReader`` limité aux leads."""
+    """``PartnerCentralReader`` limited to leads."""
 
     def __init__(self, *leads: dict[str, Any], invitations: int = 0) -> None:
         self.leads = {lead["Id"]: lead for lead in leads}

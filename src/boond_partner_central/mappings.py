@@ -1,39 +1,35 @@
-"""Propositions et correspondances Boond ↔ Partner Central (DynamoDB).
+"""Proposals and links between Boond and Partner Central (DynamoDB).
 
-La table du stage ne contient que des identifiants, des scores, des états et
-des horodatages : aucune donnée client (nom, contact, montant).
+The table holds only identifiers, scores, states and timestamps: no customer data (name,
+contact, amount).
 
-**Propositions.** Chaque flux de l'agent propose une action sur un objet
-source, qu'un humain valide ou refuse avant toute écriture. Avec
-``lead_to_boond``, un lead Partner Central devient, ou rejoint, une société
-Boond. Avec ``opportunity_to_ace``, une opportunité Boond « aws » devient une
-opportunité ACE. Avec ``account_mapping``, une société Boond est rapprochée
-d'un compte client Partner Central. Avec ``pipeline_update``, une opportunité
-ACE est mise à jour d'après Boond.
+**Proposals.** Each agent flow proposes an action on a source object, which a human validates
+or refuses before anything is written. With ``lead_to_boond``, a Partner Central lead becomes,
+or joins, a Boond company. With ``opportunity_to_ace``, an "aws" Boond opportunity becomes an
+ACE opportunity. With ``account_mapping``, a Boond company is matched with a Partner Central
+customer account. With ``pipeline_update``, an ACE opportunity is updated from Boond.
 
-Il y a au plus une proposition par objet source et par action
-(``pk`` = objet source, ``sk`` = ``proposal#<action>``), pour une version
-donnée de cet objet. Les états suivent ``TRANSITIONS``. Une nouvelle version
-remplace une proposition en attente de décision. Une décision est définitive
-pour l'objet, sauf pour ``pipeline_update`` : une proposition refusée n'est
-jamais reproposée, et un objet déjà déclaré ou rapproché ne l'est pas deux
-fois. Chaque correction de pipeline est en revanche une proposition nouvelle,
-sauf tant qu'une correction validée attend son écriture.
+There is at most one proposal per source object and per action (``pk`` = source object,
+``sk`` = ``proposal#<action>``), for a given version of that object. States follow
+``TRANSITIONS``. A new version replaces a proposal awaiting a decision. A decision is final
+for the object, except for ``pipeline_update``: a refused proposal is never proposed again,
+and an object already declared or matched is not declared or matched twice. Each pipeline
+correction, however, is a new proposal, except while a validated correction is waiting to be
+written.
 
-**Validation.** ``review`` désigne l'action Boond où le commercial décide
-(``boond_partner_central.review``) ; elle change avec chaque version proposée. Une écriture
-dans Partner Central passe ensuite par ``confirming`` : Partner Central attend
-une confirmation, que le commercial donne sur une seconde action Boond
-(``boond_partner_central.confirmation``). La table n'en garde que les identifiants
-(``Confirmation``), jamais le contenu de l'écriture.
+**Validation.** ``review`` is the Boond action where the salesperson decides
+(``boond_partner_central.review``); it changes with each proposed version. A write to Partner
+Central then goes through ``confirming``: Partner Central waits for a confirmation, which the
+salesperson gives on a second Boond action (``boond_partner_central.confirmation``). The table
+keeps only its identifiers (``Confirmation``), never the content of the write.
 
-**Liens.** Quand une proposition est écrite, le lien entre l'objet Boond et
-l'objet Partner Central est enregistré dans la même transaction
-(``pk`` = objet Boond, ``sk`` = objet Partner Central).
+**Links.** When a proposal is written, the link between the Boond object and the Partner
+Central object is recorded in the same transaction (``pk`` = Boond object, ``sk`` = Partner
+Central object).
 
-**Index.** ``by-partner-central`` (``sk``, ``pk``) retrouve les objets Boond
-liés à un objet Partner Central ; ``by-state`` (``state``, ``updated_at``)
-liste les propositions dans un état, pour la synthèse du lundi.
+**Indexes.** ``by-partner-central`` (``sk``, ``pk``) finds the Boond objects linked to a
+Partner Central object; ``by-state`` (``state``, ``updated_at``) lists the proposals in a
+state, for the Monday digest.
 """
 
 import re
@@ -60,9 +56,9 @@ STATE_ATTRIBUTE = "state"
 UPDATED_AT_ATTRIBUTE = "updated_at"
 
 AGENT = "agent"
+"""Author of the proposals and writes made by the agent itself."""
 LEASE_SECONDS = 900
-"""Durée de la réservation d'une écriture vers Boond (``MappingStore.claim``)."""
-"""Auteur des propositions et des écritures faites par l'agent lui-même."""
+"""Duration of the lease on a write to Boond (``MappingStore.claim``)."""
 
 _PROPOSAL_PREFIX = "proposal#"
 _ERROR_CODE = re.compile(r"[A-Za-z0-9_.:-]{1,64}")
@@ -91,7 +87,7 @@ _KINDS: Mapping[System, frozenset[str]] = {
 
 @dataclass(frozen=True)
 class Ref:
-    """Référence à un objet Boond ou Partner Central, par son identifiant."""
+    """Reference to a Boond or Partner Central object, by its identifier."""
 
     system: System
     kind: str
@@ -138,7 +134,7 @@ class State(StrEnum):
 
 
 OPEN_STATES: Final = (State.PROPOSED, State.VALIDATED, State.CONFIRMING)
-"""États d'une proposition qui attend encore une décision ou une écriture."""
+"""States of a proposal still waiting for a decision or a write."""
 
 
 TRANSITIONS: Mapping[State, frozenset[State]] = {
@@ -149,15 +145,15 @@ TRANSITIONS: Mapping[State, frozenset[State]] = {
     State.REFUSED: frozenset(),
     State.WRITTEN: frozenset(),
 }
-"""Transitions permises d'une même version ; une nouvelle version repart de ``proposed``."""
+"""Allowed transitions within one version; a new version starts again from ``proposed``."""
 
 RENEWABLE: frozenset[Action] = frozenset({Action.PIPELINE_UPDATE})
-"""Actions qu'une nouvelle version peut reproposer après une décision."""
+"""Actions that a new version can propose again after a decision."""
 
 
 @dataclass(frozen=True)
 class Subject:
-    """Ce sur quoi porte une proposition : une action sur un objet source."""
+    """What a proposal is about: an action on a source object."""
 
     source: Ref
     action: Action
@@ -172,17 +168,17 @@ class Subject:
 
 @dataclass(frozen=True)
 class Confirmation:
-    """Écriture demandée à Partner Central, en attente de la confirmation du commercial."""
+    """Write requested from Partner Central, awaiting the salesperson's confirmation."""
 
     action: Ref
-    """Action Boond où le commercial confirme (flag « ACE à confirmer »)."""
+    """Boond action where the salesperson confirms ("ACE à confirmer" flag)."""
     session_id: str
-    """Session de l'agent MCP Partner Central qui attend la réponse (48 h)."""
+    """Session of the Partner Central MCP agent that waits for the answer (48 h)."""
     tool_use_ids: tuple[str, ...]
-    """Appels d'outil Partner Central en attente d'approbation."""
+    """Partner Central tool calls awaiting approval."""
     requested_at: str
     created: "Ref | None" = None
-    """Objet déjà écrit par l'étape précédente (création), quand celle-ci attend la suivante."""
+    """Object already written by the previous step (a creation), when a next step is waiting."""
 
     def __post_init__(self) -> None:
         if self.action.system is not System.BOOND or self.action.kind != "action":
@@ -209,9 +205,9 @@ class Proposal:
     review: Ref | None = None
     confirmation: Confirmation | None = None
     ace: Mapping[str, Any] | None = None
-    """Choix de Claude pour le brouillon ACE (``boond_partner_central.ace_draft.AceChoices``)."""
+    """Claude's choices for the ACE draft (``boond_partner_central.ace_draft.AceChoices``)."""
     created: "Ref | None" = None
-    """Objet déjà créé par une écriture vers Boond interrompue, à reprendre."""
+    """Object already created by an interrupted write to Boond, to reuse when resuming."""
 
     @property
     def subject(self) -> Subject:
@@ -228,7 +224,7 @@ class Link:
 
 
 class TransitionRefused(Exception):
-    """La proposition n'est pas dans l'état ou la version attendus."""
+    """The proposal is not in the expected state or version."""
 
 
 def _check_actor(actor: str) -> str:
@@ -246,7 +242,7 @@ def _score(score: float | None) -> Decimal | None:
 
 
 def _from_states(to: State) -> tuple[str, dict[str, str]]:
-    """Condition « état de départ permis » pour passer à ``to``, et ses valeurs."""
+    """Return the "allowed starting state" condition for moving to ``to``, and its values."""
     states = [s.value for s, targets in TRANSITIONS.items() if to in targets]
     names = [f":from{i}" for i in range(len(states))]
     return f"#state IN ({', '.join(names)})", dict(zip(names, states, strict=True))
@@ -257,7 +253,7 @@ def _now() -> str:
 
 
 def _fields(subject: Subject, version: str) -> dict[str, str]:
-    """Champs du journal communs à une proposition : identifiants seulement."""
+    """Return the run log fields common to a proposal's events: identifiers only."""
     return {"subject": subject.source.key, "action": subject.action.value, "version": version}
 
 
@@ -312,7 +308,7 @@ def _link_from_item(item: Mapping[str, Any]) -> Link:
 
 
 class MappingStore:
-    """Accès à la table des correspondances d'un stage."""
+    """Access to the links and proposals table."""
 
     def __init__(self, table: "Table", clock: Callable[[], str] = _now) -> None:
         self._table = table
@@ -326,14 +322,14 @@ class MappingStore:
         target: Ref | None = None,
         ace: Mapping[str, Any] | None = None,
     ) -> bool:
-        """Propose ``subject`` à ``version`` de son objet source.
+        """Propose ``subject`` at ``version`` of its source object.
 
-        ``ace`` garde les choix de Claude pour un brouillon ACE : des codes de
-        listes fermées et un montant, jamais de texte libre.
+        ``ace`` keeps Claude's choices for an ACE draft: codes from closed lists and an
+        amount, never free text.
 
-        Renvoie ``False`` sans rien écrire si cette version est déjà proposée,
-        ou si une décision empêche de la reproposer (voir le module). Une
-        nouvelle version perd l'action Boond de la précédente (``review``).
+        Return ``False`` without writing anything if this version is already proposed, or if a
+        decision prevents proposing it again (see the module docstring). A new version drops
+        the Boond action of the previous one (``review``).
         """
         now = self._clock()
         values: dict[str, Any] = {
@@ -395,7 +391,7 @@ class MappingStore:
         return _proposal_from_item(item) if item else None
 
     def attach_review(self, subject: Subject, version: str, review: Ref) -> None:
-        """Note l'action Boond où le commercial décide de ``version``, une seule fois."""
+        """Record the Boond action where the salesperson decides on ``version``, only once."""
         if review.system is not System.BOOND or review.kind != "action":
             raise ValueError(f"la validation se fait sur une action Boond : {review.key}")
         self._set_if(
@@ -408,10 +404,10 @@ class MappingStore:
         journal.record("proposal.review_posted", **_fields(subject, version), review=review.key)
 
     def claim(self, subject: Subject, version: str, seconds: int = LEASE_SECONDS) -> bool:
-        """Réserve pour ``seconds`` l'écriture vers Boond d'une proposition validée.
+        """Reserve the write of a validated proposal to Boond for ``seconds``.
 
-        Un seul run écrit à la fois ; une réservation expirée (run interrompu)
-        peut être reprise. Renvoie ``False`` si un autre run écrit déjà.
+        Only one run writes at a time; an expired lease (interrupted run) can be taken over.
+        Return ``False`` if another run is already writing.
         """
         now = self._clock()
         until = (datetime.fromisoformat(now) + timedelta(seconds=seconds)).isoformat()
@@ -429,7 +425,7 @@ class MappingStore:
         )
 
     def remember_created(self, subject: Subject, version: str, created: Ref) -> None:
-        """Note un objet que l'écriture en cours vient de créer, pour le reprendre au besoin."""
+        """Record an object the current write has just created, to reuse it if needed."""
         self._set_if(
             subject,
             "SET created = :created",
@@ -446,7 +442,7 @@ class MappingStore:
         values: Mapping[str, Any],
         refused: str = "",
     ) -> bool:
-        """Mise à jour conditionnelle : ``False`` si la condition échoue, ou ``refused`` levé."""
+        """Conditional update: ``False`` if the condition fails, or ``refused`` raised if set."""
         try:
             self._table.update_item(
                 Key=subject.key,
@@ -465,17 +461,17 @@ class MappingStore:
         return True
 
     def validate(self, subject: Subject, version: str, actor: str) -> None:
-        """Validation humaine de la version présentée au validateur."""
+        """Human validation of the version shown to the validator."""
         self._transition(subject, version, State.VALIDATED, {"updated_by": _check_actor(actor)})
 
     def refuse(self, subject: Subject, version: str, actor: str) -> None:
-        """Refus humain de la version présentée au validateur."""
+        """Human refusal of the version shown to the validator."""
         self._transition(subject, version, State.REFUSED, {"updated_by": _check_actor(actor)})
 
     def await_confirmation(
         self, subject: Subject, version: str, confirmation: Confirmation
     ) -> None:
-        """Écriture demandée à Partner Central : la confirmation attend dans Boond."""
+        """Write requested from Partner Central: the confirmation waits in Boond."""
         self._transition(
             subject,
             version,
@@ -486,14 +482,14 @@ class MappingStore:
                 "pc_session": confirmation.session_id,
                 "pc_tool_uses": list(confirmation.tool_use_ids),
                 "confirm_requested_at": confirmation.requested_at,
-                # Vide quand l'étape ne suit pas une création.
+                # Empty when the step does not follow a creation.
                 "pc_created": getattr(confirmation.created, "key", ""),
             },
             remove=("error_code",),
         )
 
     def mark_error(self, subject: Subject, version: str, code: str) -> None:
-        """Échec d'écriture : ``code`` est un code court, jamais un message libre."""
+        """Write failure: ``code`` is a short code, never a free-form message."""
         if not _ERROR_CODE.fullmatch(code):
             raise ValueError(f"code d'erreur invalide : {code!r}")
         self._transition(subject, version, State.ERROR, {"updated_by": AGENT, "error_code": code})
@@ -542,7 +538,7 @@ class MappingStore:
         )
 
     def mark_written(self, subject: Subject, version: str, target: Ref) -> None:
-        """Écriture réussie : clôt la proposition et enregistre le lien, ensemble."""
+        """Successful write: close the proposal and record the link, in one transaction."""
         proposal = self.get(subject)
         if proposal is None or proposal.version != version:
             raise TransitionRefused(f"{subject.describe(version)} : version inconnue")
@@ -562,7 +558,7 @@ class MappingStore:
         if score is not None:
             link["score"] = score
         allowed, from_values = _from_states(State.WRITTEN)
-        # Le client d'une ressource DynamoDB sérialise lui-même les valeurs Python.
+        # The client of a DynamoDB resource serializes Python values itself.
         try:
             self._table.meta.client.transact_write_items(
                 TransactItems=[
@@ -603,7 +599,7 @@ class MappingStore:
         journal.record("proposal.written", **_fields(subject, version), target=target.key)
 
     def in_state(self, state: State) -> Iterator[Proposal]:
-        """Propositions dans ``state``, des plus anciennes aux plus récentes."""
+        """Return the proposals in ``state``, from oldest to newest."""
         kwargs: dict[str, Any] = {
             "IndexName": BY_STATE_INDEX,
             "KeyConditionExpression": Key(STATE_ATTRIBUTE).eq(state.value),
@@ -616,9 +612,9 @@ class MappingStore:
             kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
 
     def open_about(self, ref: Ref) -> list[Proposal]:
-        """Propositions en cours (proposées, validées, en confirmation) sur ``ref``.
+        """Return the open proposals (proposed, validated, confirming) about ``ref``.
 
-        ``ref`` est l'objet de la proposition ou l'objet rapproché (``target``).
+        ``ref`` is the proposal's source object or the matched object (``target``).
         """
         return [
             proposal
@@ -628,7 +624,7 @@ class MappingStore:
         ]
 
     def links_of(self, ref: Ref) -> list[Link]:
-        """Liens écrits d'un objet Boond ou Partner Central."""
+        """Return the written links of a Boond or Partner Central object."""
         if ref.system is System.BOOND:
             condition = Key(PARTITION_KEY).eq(ref.key) & Key(SORT_KEY).begins_with(
                 f"{System.PARTNER_CENTRAL.value}#"

@@ -1,13 +1,12 @@
-"""Rapport Markdown de la carte des comptes (MAP-02).
+"""Markdown report of the account map.
 
-Le rapport regroupe les comptes par statut, avec la prochaine action de
-chacun. Il s'affiche tel quel sur GitHub et dans Claude Desktop (tableaux
-CommonMark étendus), part en pièce jointe de la synthèse du lundi et est
-déposé dans le bucket des rapports du stage, sous ``account-map/<date>.md`` et
-``account-map/latest.md``.
+The report groups the accounts by status, with the next action of each one.
+It renders as is on GitHub and in Claude Desktop (extended CommonMark tables),
+is attached to the Monday digest, and is put in the deployment's reports
+bucket, under ``account-map/<date>.md`` and ``account-map/latest.md``.
 
-Les textes repris de Boond ou de Partner Central (noms, titres) sont
-échappés : un ``|`` ne casse pas un tableau, un ``<`` n'ouvre pas de balise.
+Texts taken from Boond or Partner Central (names, titles) are escaped: a
+``|`` does not break a table, a ``<`` does not open a tag.
 """
 
 import re
@@ -27,7 +26,7 @@ _SPECIAL: Final = re.compile(r"([\\`*_\[\]<>|])")
 
 
 def cell(value: str) -> str:
-    """Texte sur une ligne, sans caractère Markdown actif."""
+    """Text on one line, with no active Markdown character."""
     return _SPECIAL.sub(r"\\\1", " ".join(value.split()))
 
 
@@ -65,7 +64,7 @@ def _plural(count: int, singular: str, plural: str) -> str:
 
 
 def render(account_map: AccountMap) -> str:
-    """Rapport Markdown de ``account_map``."""
+    """Markdown report of ``account_map``."""
     unmapped = account_map.unmapped
     lines = [
         "# Carte des comptes co-sell AWS",
@@ -105,12 +104,12 @@ def render(account_map: AccountMap) -> str:
 
 
 def filename(account_map: AccountMap) -> str:
-    """Nom de la pièce jointe : ``carte-des-comptes-<date>.md``."""
+    """Name of the attachment: ``carte-des-comptes-<date>.md``."""
     return f"carte-des-comptes-{account_map.generated_on.isoformat()}.md"
 
 
 def publish(client: "S3Client", bucket: str, account_map: AccountMap, markdown: str) -> list[str]:
-    """Dépose le rapport daté et ``latest.md`` ; renvoie leurs clés."""
+    """Upload the dated report and ``latest.md``; return their keys."""
     keys = [f"{PREFIX}{account_map.generated_on.isoformat()}.md", LATEST]
     for key in keys:
         client.put_object(Bucket=bucket, Key=key, Body=markdown.encode(), ContentType=CONTENT_TYPE)

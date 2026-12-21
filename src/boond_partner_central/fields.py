@@ -1,11 +1,11 @@
-"""Champs d'une écriture Partner Central, à plat, pour les montrer au commercial."""
+"""Fields of a Partner Central write, flattened to show them to the salesperson."""
 
 from collections.abc import Iterator
 from typing import Any
 
 
 def dotted_fields(value: Any, path: str = "") -> Iterator[tuple[str, str]]:
-    """Chaque valeur feuille avec son chemin : ``Customer.Account.CompanyName``, ``Tags[1]``."""
+    """Each leaf value with its path: ``Customer.Account.CompanyName``, ``Tags[1]``."""
     if isinstance(value, dict):
         for key, item in value.items():
             yield from dotted_fields(item, f"{path}.{key}" if path else str(key))
@@ -17,12 +17,12 @@ def dotted_fields(value: Any, path: str = "") -> Iterator[tuple[str, str]]:
 
 
 def field_lines(value: Any) -> list[str]:
-    """Une ligne « - chemin : valeur » par champ."""
+    """One ``- path : value`` line per field."""
     return [f"- {path} : {item}" for path, item in dotted_fields(value)]
 
 
 def differences(expected: Any, actual: Any) -> list[str]:
-    """Écarts entre le brouillon validé et l'écriture préparée, une ligne par champ."""
+    """Gaps between the validated draft and the prepared write, one line per field."""
     wanted = dict(dotted_fields(expected))
     written = dict(dotted_fields(actual))
     lines = [
@@ -40,7 +40,7 @@ def differences(expected: Any, actual: Any) -> list[str]:
 
 
 def unwrap_payload(parameters: Any) -> Any:
-    """Champs d'une écriture, sans l'enveloppe ``payload`` (inutile de la répéter)."""
+    """Fields of a write, without the ``payload`` envelope (no need to repeat it)."""
     if isinstance(parameters, dict) and set(parameters) == {"payload"}:
         inner = parameters["payload"]
         if isinstance(inner, dict):
@@ -49,7 +49,7 @@ def unwrap_payload(parameters: Any) -> Any:
 
 
 def draft_gaps(expected: Any, actual: Any) -> list[str]:
-    """Écarts entre le brouillon validé (validation n° 1) et l'écriture préparée, titrés."""
+    """Gaps between the validated draft (first validation) and the prepared write, with a title."""
     gaps = differences(expected, actual)
     if not gaps:
         return ["Aucun écart avec le brouillon validé (validation n° 1).", ""]

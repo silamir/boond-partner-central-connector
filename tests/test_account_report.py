@@ -1,4 +1,4 @@
-"""Rapport Markdown de la carte des comptes (MAP-02)."""
+"""Markdown report of the account map."""
 
 from datetime import date
 from typing import TYPE_CHECKING, Any
@@ -46,7 +46,7 @@ def sample(*, scope_flag: str | None = "DEMO", **unmapped: int) -> AccountMap:
 
 
 def tables(markdown: str) -> list[list[list[str]]]:
-    """Cellules de chaque tableau, telles qu'un rendu GitHub les afficherait."""
+    """Cells of each table, as a GitHub rendering would show them."""
     tokens = MarkdownIt("commonmark").enable("table").parse(markdown)
     found: list[list[list[str]]] = []
     row: list[str] | None = None

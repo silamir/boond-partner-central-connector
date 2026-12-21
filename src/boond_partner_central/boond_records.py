@@ -1,8 +1,7 @@
-"""Lecture de fiches Boond par la Gateway : vues « information » et recherches.
+"""Read Boond records through the Gateway: "information" views and searches.
 
-Les vues ``boond_*_information`` renvoient la fiche JSON:API complète ; les
-recherches renvoient une ligne par fiche, ``[type #id] …`` ou, avec ``fields``,
-``[#id] | champ: valeur | …``.
+The ``boond_*_information`` views return the full JSON:API record; searches return one
+line per record, ``[type #id] …`` or, with ``fields``, ``[#id] | field: value | …``.
 """
 
 import json
@@ -19,11 +18,11 @@ _SEARCH_ROW: Final = re.compile(r"^\[(?:([a-z]+) )?#(\d+)\]", re.MULTILINE)
 
 
 class BoondReadError(RuntimeError):
-    """La Gateway Boond a refusé une lecture, ou sa réponse est illisible."""
+    """The Boond Gateway refused a read, or its response is unreadable."""
 
 
 class BoondWriteError(BoondReadError):
-    """La Gateway Boond a refusé une écriture."""
+    """The Boond Gateway refused a write."""
 
 
 def text_of(result: CallToolResult) -> str:
@@ -31,7 +30,7 @@ def text_of(result: CallToolResult) -> str:
 
 
 async def call(client: ToolCaller, tool: str, arguments: dict[str, Any]) -> str:
-    """Texte de la réponse de ``tool`` ; une erreur de l'outil lève ``BoondReadError``."""
+    """Return the text of the ``tool`` response; a tool error raises ``BoondReadError``."""
     result = await client.call_tool(TOOL_PREFIX + tool, arguments)
     text = text_of(result)
     if result.is_error:
@@ -41,7 +40,7 @@ async def call(client: ToolCaller, tool: str, arguments: dict[str, Any]) -> str:
 
 
 async def read_record(client: ToolCaller, tool: str, ident: str) -> dict[str, Any]:
-    """Fiche ``data`` d'une vue ``boond_*_information``."""
+    """Return the ``data`` record of a ``boond_*_information`` view."""
     text = await call(client, tool, {"id": ident})
     try:
         record = json.loads(text)
@@ -65,6 +64,6 @@ def related(data: Mapping[str, Any], name: str) -> str | None:
 
 
 def search_ids(text: str, kind: str) -> list[str]:
-    """Identifiants des fiches ``kind`` d'une page de recherche, dans l'ordre."""
+    """Return the IDs of the ``kind`` records on a search page, in order."""
     ids = [ident for found, ident in _SEARCH_ROW.findall(text) if found in ("", kind)]
     return list(dict.fromkeys(ids))

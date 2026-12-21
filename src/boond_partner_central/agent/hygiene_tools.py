@@ -1,9 +1,9 @@
-"""Outil de Claude pour l'hygiène du pipeline (HYG-01), en lecture seule.
+"""Claude's tool for pipeline hygiene, read only.
 
-``pipeline_gaps`` compare chaque opportunité ACE à l'opportunité Boond qui lui
-est liée dans la table, et signale les opportunités dormantes. Il ne propose et
-n'écrit rien : la synthèse du lundi le cite, la synchro peut s'en servir pour
-proposer une correction (``pipeline_update``).
+``pipeline_gaps`` compares each ACE opportunity with the Boond opportunity
+linked to it in the table, and reports the dormant opportunities. It proposes
+and writes nothing: the Monday digest quotes it, and the sync can use it to
+propose a fix (``pipeline_update``).
 """
 
 import asyncio
@@ -41,7 +41,7 @@ def hygiene_tools(
     states: Mapping[int, str],
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> list[BetaAsyncFunctionTool[Any]]:
-    """Écarts entre Boond et ACE (lecture seule) ; ``states`` vient de ``Settings.boond_states``."""
+    """Gaps between Boond and ACE (read only); ``states`` comes from ``Settings.boond_states``."""
 
     @beta_async_tool
     async def pipeline_gaps() -> str:

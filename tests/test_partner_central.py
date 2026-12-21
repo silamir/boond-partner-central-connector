@@ -27,9 +27,9 @@ def assume_role_params(config: PartnerCentralAccess) -> dict[str, Any]:
 def stubbed_base(
     config: PartnerCentralAccess, monkeypatch: pytest.MonkeyPatch
 ) -> tuple[boto3.Session, list[str]]:
-    """Session source dont le client STS répond par un AssumeRole simulé.
+    """Source session whose STS client answers with a simulated AssumeRole.
 
-    Renvoie aussi la liste des appels STS, pour vérifier quand ils ont lieu.
+    Also return the list of STS calls, to check when they happen.
     """
     base = boto3.Session(
         aws_access_key_id="AKIDBASEEXAMPLE00",

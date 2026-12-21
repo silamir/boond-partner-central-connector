@@ -297,7 +297,7 @@ def test_a_match_always_starts_from_boond(
 
 
 class FakeAssistant:
-    """Agent Partner Central d'AWS simulé : une réponse ou une erreur préparée."""
+    """Simulated AWS Partner Central agent: a prepared reply or error."""
 
     def __init__(self, answer: Reply | Exception) -> None:
         self.answer = answer

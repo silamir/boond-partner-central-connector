@@ -1,12 +1,10 @@
-"""Sociétés et contacts Boond : candidats au rapprochement, puis création.
+"""Boond companies and contacts: match candidates, then creation.
 
-``find_companies`` cherche dans Boond les sociétés qui pourraient être celle
-d'un lead (LEAD-02) : par le domaine de son site et de ses e-mails (sociétés
-et contacts), puis par son nom. Les fiches trouvées sont lues en détail et
-classées par ``boond_partner_central.matching``. ``find_contact`` retrouve une personne dans
-une société, par son e-mail ou son nom. ``create_company`` et
-``create_contact`` écrivent dans Boond (LEAD-03), après la validation du
-commercial seulement.
+``find_companies`` searches Boond for the companies that could be a lead's company: by the
+domain of its website and e-mails (companies and contacts), then by its name. The records
+found are read in detail and ranked by ``boond_partner_central.matching``. ``find_contact``
+finds a person in a company, by e-mail or name. ``create_company`` and ``create_contact``
+write to Boond, only after the salesperson's validation.
 """
 
 import re
@@ -38,9 +36,9 @@ from boond_partner_central.review_queue import ToolCaller
 
 SEARCH_SIZE: Final = 10
 MAX_DETAILS: Final = 5
-"""Fiches lues en détail par recherche : la Gateway compte chaque appel."""
+"""Records read in detail per search: the Gateway counts every call."""
 LEGAL_ID_ATTRIBUTES: Final = ("siret", "siren", "registrationNumber", "vatNumber")
-"""Attributs Boond qui peuvent porter l'identifiant légal d'une société."""
+"""Boond attributes that can hold a company's legal identifier."""
 
 COUNTRY_NAMES: Final = {
     "FR": "France",
@@ -61,13 +59,13 @@ COUNTRY_NAMES: Final = {
     "CA": "Canada",
     "US": "États-Unis",
 }
-"""Pays tels que Boond les écrit, par code ISO."""
+"""Country names as Boond writes them, by ISO code."""
 
 _CREATED_ID: Final = re.compile(r"\bID: (\d+)")
 
 
 def facts_of(data: Mapping[str, Any]) -> CompanyFacts:
-    """Ce qui identifie une société Boond, d'après sa fiche « information »."""
+    """Return what identifies a Boond company, from its "information" record."""
     legal = next(
         (attribute(data, name) for name in LEGAL_ID_ATTRIBUTES if attribute(data, name)), ""
     )
@@ -93,7 +91,7 @@ async def _search(client: ToolCaller, tool: str, kind: str, arguments: dict[str,
 async def _companies_of_contacts(
     client: ToolCaller, contact_ids: list[str]
 ) -> dict[str, tuple[str, ...]]:
-    """Sociétés des contacts trouvés, avec les e-mails de ces contacts (indice de domaine)."""
+    """Return the companies of the contacts found, with those contacts' e-mails (domain hint)."""
     found: dict[str, tuple[str, ...]] = {}
     for contact_id in contact_ids:
         data = await read_record(client, "boond_contacts_information", contact_id)
@@ -104,10 +102,10 @@ async def _companies_of_contacts(
 
 
 async def candidate_ids(client: ToolCaller, facts: CompanyFacts) -> dict[str, tuple[str, ...]]:
-    """Sociétés Boond à comparer, même domaine d'abord puis nom proche.
+    """Return the Boond companies to compare: same domain first, then a close name.
 
-    Pour chacune, les e-mails des contacts qui l'ont fait trouver : ils
-    comptent comme les e-mails de la société.
+    Each one comes with the e-mails of the contacts that led to it: they count as the
+    company's e-mails.
     """
     found: dict[str, tuple[str, ...]] = {}
     for domain in sorted(facts.domains):
@@ -126,7 +124,7 @@ async def candidate_ids(client: ToolCaller, facts: CompanyFacts) -> dict[str, tu
 
 
 async def find_companies(client: ToolCaller, facts: CompanyFacts) -> list[Candidate[Ref]]:
-    """Sociétés Boond qui pourraient être ``facts``, de la plus sûre à la moins sûre."""
+    """Return the Boond companies that could be ``facts``, from most to least certain."""
     others = []
     for ident, emails in list((await candidate_ids(client, facts)).items())[: MAX_DETAILS * 2]:
         ref = boond("company", ident)
@@ -136,7 +134,7 @@ async def find_companies(client: ToolCaller, facts: CompanyFacts) -> list[Candid
 
 
 async def find_contact(client: ToolCaller, company: Ref, person: Person) -> Ref | None:
-    """Contact de ``company`` qui est ``person`` : même e-mail, ou même nom sans e-mail."""
+    """Return the ``company`` contact who is ``person``: same e-mail, or same name if no e-mail."""
     queries = []
     if person.email:
         queries.append({"keywords": person.email, "keywordsType": "emails"})
@@ -156,7 +154,7 @@ async def find_contact(client: ToolCaller, company: Ref, person: Person) -> Ref 
 
 
 async def create(client: ToolCaller, tool: str, kind: str, arguments: Mapping[str, Any]) -> Ref:
-    """Crée une fiche Boond ; les champs vides ne sont pas envoyés."""
+    """Create a Boond record; empty fields are not sent."""
     sent = {name: value for name, value in arguments.items() if value not in ("", None)}
     result = await client.call_tool(TOOL_PREFIX + tool, sent)
     text = text_of(result)

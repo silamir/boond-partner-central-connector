@@ -1,14 +1,12 @@
-"""Lectures Partner Central de l'agent, sans écriture.
+"""Partner Central reads of the agent, with no write.
 
-Chaque méthode est déterministe et renvoie du JSON simple (dates en ISO 8601,
-sans métadonnées HTTP), prêt à être exposé comme outil de l'agent. Le catalog
-est celui du stage (``Sandbox`` en ``demo``, ``AWS`` en ``pilot``) : un outil
-ne peut pas en changer.
+Each method is deterministic and returns plain JSON (dates in ISO 8601, no HTTP
+metadata), ready to be exposed as an agent tool. The catalog is the one set for the
+deployment (``Sandbox`` or ``AWS``): a tool cannot change it.
 
-Les listes suivent la pagination jusqu'au bout, ou jusqu'à ``limit``
-éléments. Les quotas de lecture (10 appels par seconde) sont tenus par le
-mode de reprise ``adaptive`` de botocore, qui ralentit les appels quand AWS
-répond par une limitation de débit.
+Lists follow pagination to the end, or up to ``limit`` items. The read quotas (10 calls
+per second) are kept by botocore's ``adaptive`` retry mode, which slows calls down when
+AWS answers with throttling.
 """
 
 from collections.abc import Iterable, Mapping
@@ -35,7 +33,7 @@ LEAD_CONTEXT: Final = "Lead"
 
 
 def plain(value: Any) -> Any:
-    """Copie JSON-compatible d'une réponse boto3 : dates en ISO 8601."""
+    """JSON-compatible copy of a boto3 response: dates in ISO 8601."""
     if isinstance(value, datetime):
         return value.isoformat()
     if isinstance(value, Mapping):
@@ -68,14 +66,14 @@ class PartnerCentralReader:
 
     @property
     def catalog(self) -> str:
-        """Catalog lu : ``Sandbox`` ou ``AWS``."""
+        """Catalog read: ``Sandbox`` or ``AWS``."""
         return self._catalog
 
     @classmethod
     def for_stage(
         cls, config: PartnerCentralAccess, base: boto3.Session | None = None
     ) -> "PartnerCentralReader":
-        """Lecteur de ``config``, avec le rôle Partner Central (voir ``partner_central``)."""
+        """Reader for ``config``, with the Partner Central role (see ``partner_central``)."""
         session = partner_central_session(config, base)
         return cls(
             session.client("partnercentral-selling", region_name=config.region, config=RETRIES),
@@ -86,9 +84,9 @@ class PartnerCentralReader:
     def list_opportunities(
         self, life_cycle_stages: list[str] | None = None, limit: int | None = None
     ) -> list[dict[str, Any]]:
-        """Opportunités ACE du catalog, des plus récemment modifiées aux plus anciennes.
+        """ACE opportunities of the catalog, from the most recently modified to the oldest.
 
-        ``life_cycle_stages`` filtre sur l'étape (``Prospect``, ``Qualified``,
+        ``life_cycle_stages`` filters on the stage (``Prospect``, ``Qualified``,
         ``Technical Validation``, ``Business Validation``, ``Committed``,
         ``Launched``, ``Closed Lost``).
         """
@@ -103,19 +101,19 @@ class PartnerCentralReader:
         return _collect(pages, "OpportunitySummaries")
 
     def get_opportunity(self, identifier: str) -> dict[str, Any]:
-        """Détail d'une opportunité ACE (client, projet, étape, équipe)."""
+        """Details of an ACE opportunity (customer, project, stage, team)."""
         response = self._selling.get_opportunity(Catalog=self._catalog, Identifier=identifier)
         return plain(response)  # type: ignore[no-any-return]
 
     def get_aws_opportunity_summary(self, identifier: str) -> dict[str, Any]:
-        """Vue AWS d'une opportunité : implication, motion de co-vente, insights."""
+        """AWS view of an opportunity: involvement, co-selling motion, insights."""
         response = self._selling.get_aws_opportunity_summary(
             Catalog=self._catalog, RelatedOpportunityIdentifier=identifier
         )
         return plain(response)  # type: ignore[no-any-return]
 
     def list_leads(self, limit: int | None = None) -> list[dict[str, Any]]:
-        """Leads : engagements portant un contexte ``Lead``, sans leur contenu."""
+        """Leads: engagements that carry a ``Lead`` context, without their content."""
         pages = self._selling.get_paginator("list_engagements").paginate(
             Catalog=self._catalog,
             ContextTypes=[LEAD_CONTEXT],
@@ -124,7 +122,7 @@ class PartnerCentralReader:
         return _collect(pages, "EngagementSummaryList")
 
     def list_lead_invitations(self, limit: int | None = None) -> list[dict[str, Any]]:
-        """Leads envoyés par AWS et pas encore acceptés (invitations ``LeadInvitation``)."""
+        """Leads sent by AWS and not accepted yet (``LeadInvitation`` invitations)."""
         pages = self._selling.get_paginator("list_engagement_invitations").paginate(
             Catalog=self._catalog,
             ParticipantType="RECEIVER",
@@ -135,19 +133,19 @@ class PartnerCentralReader:
         return _collect(pages, "EngagementInvitationSummaries")
 
     def get_lead(self, identifier: str) -> dict[str, Any]:
-        """Lead complet : contexte ``Lead`` et enrichissement AWS ``ProspectingResult``."""
+        """Full lead: ``Lead`` context and AWS ``ProspectingResult`` enrichment."""
         response = self._selling.get_engagement(Catalog=self._catalog, Identifier=identifier)
         return plain(response)  # type: ignore[no-any-return]
 
     def list_benefit_applications(self, limit: int | None = None) -> list[dict[str, Any]]:
-        """Demandes de financement et d'avantages AWS (programmes, statut, étape)."""
+        """AWS funding and benefit applications (programs, status, stage)."""
         pages = self._benefits.get_paginator("list_benefit_applications").paginate(
             Catalog=self._catalog, PaginationConfig=_pagination(limit)
         )
         return _collect(pages, "BenefitApplicationSummaries")
 
     def list_benefits(self, limit: int | None = None) -> list[dict[str, Any]]:
-        """Avantages AWS ouverts au partenaire (programmes et modes d'attribution)."""
+        """AWS benefits open to the partner (programs and fulfillment types)."""
         pages = self._benefits.get_paginator("list_benefits").paginate(
             Catalog=self._catalog, PaginationConfig=_pagination(limit)
         )

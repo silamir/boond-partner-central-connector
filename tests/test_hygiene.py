@@ -1,4 +1,4 @@
-"""Hygiène du pipeline : écarts Boond ↔ ACE et opportunités dormantes (HYG-01)."""
+"""Pipeline hygiene: Boond ↔ ACE gaps and dormant opportunities."""
 
 import asyncio
 from datetime import UTC, date, datetime, timedelta
@@ -72,8 +72,8 @@ def test_stage_close_date_and_spend_gaps() -> None:
 
 
 def test_states_outside_co_sell_and_closed_deals_are_not_compared() -> None:
-    # « Push CV » (25) n'a pas d'étape ACE ; une affaire gagnée des deux côtés
-    # n'a plus de date à suivre.
+    # "Push CV" (25) has no ACE stage; a deal won on both sides no longer has a
+    # date to track.
     assert compare(boond_side(state=25, closing=None), ace(), NOW) == []
     assert compare(boond_side(state=None), ace(), NOW) == []
     won = compare(

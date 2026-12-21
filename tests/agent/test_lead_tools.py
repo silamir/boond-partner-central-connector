@@ -1,4 +1,4 @@
-"""Outils de Claude pour les leads : candidats et proposition (LEAD-01 à LEAD-03)."""
+"""Claude's tools for leads: candidates and proposal."""
 
 import asyncio
 import json
@@ -108,7 +108,7 @@ def test_propose_lead_chooses_the_safest_company_and_posts_the_plan(table: "Tabl
     assert proposal is not None and proposal.state is State.PROPOSED
     assert (proposal.target, proposal.score) == (company, 0.95)
     (action,) = boond_api.actions.values()
-    assert action["arguments"]["contactId"] == "10"  # sur un contact de la société retenue
+    assert action["arguments"]["contactId"] == "10"  # on a contact of the chosen company
     text = action["arguments"]["text"]
     assert SUMMARY in text
     assert "rattacher le lead à la société Boond 1 « Fictive Industrie » (rapprochement sûr" in text
@@ -116,7 +116,7 @@ def test_propose_lead_chooses_the_safest_company_and_posts_the_plan(table: "Tabl
 
 def test_propose_lead_new_company_on_the_validator_record(table: "Table") -> None:
     boond_api = FakeBoond()
-    boond_api.company(1, name="Fictive Industrie", website="autre-fictive.example")  # homonyme
+    boond_api.company(1, name="Fictive Industrie", website="autre-fictive.example")  # same name
     proposals, found = tools(table, boond_api, FakeLeadReader(engagement()))
 
     call(found["propose_lead"], source=LEAD.key, summary=SUMMARY, company="new")

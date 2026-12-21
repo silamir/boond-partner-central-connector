@@ -1,4 +1,4 @@
-"""Journal structuré : une ligne JSON par événement, sans donnée client (INFRA-06)."""
+"""Structured run log: one JSON line per event, with no customer data."""
 
 import io
 import json
@@ -19,7 +19,7 @@ def lines(stream: io.StringIO) -> list[dict[str, object]]:
 def test_events_are_json_lines_with_the_run_id() -> None:
     stream = io.StringIO()
     journal.configure(stream)
-    journal.configure(io.StringIO())  # une seule fois : le second appel ne change rien
+    journal.configure(io.StringIO())  # only once: the second call changes nothing
     assert journal.start_run("session-1") == "session-1"
 
     journal.record("proposal.validated", subject="boond#opportunity#7", by="boond:action:9")

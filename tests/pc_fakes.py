@@ -1,4 +1,4 @@
-"""Agent MCP Partner Central simulé : réponses préparées, au format réel du serveur."""
+"""Simulated AWS Partner Central agent (MCP): canned replies, in the real server format."""
 
 import json
 from typing import Any, cast
@@ -40,7 +40,7 @@ def answered(
 
 
 class FakeClient:
-    """Client MCP qui rejoue des réponses (ou des erreurs) préparées."""
+    """MCP client that replays canned replies (or errors)."""
 
     def __init__(self, *answers: CallToolResult | MCPError) -> None:
         self.answers = list(answers)
@@ -54,7 +54,7 @@ class FakeClient:
         return answer
 
     def sent(self) -> list[dict[str, Any]]:
-        """Blocs envoyés par chaque ``sendMessage``, avec la session visée."""
+        """Blocks sent by each ``sendMessage``, with the target session."""
         return [
             {"session": arguments.get("sessionId"), "content": arguments["content"]}
             for name, arguments in self.calls
@@ -66,7 +66,7 @@ PAYLOAD = '{"payload": {"Identifier": "O1", "LifeCycle": {"NextSteps": "Atelier"
 
 
 def write_requested(tool_use_id: str = "tooluse_1", session: str = SESSION) -> CallToolResult:
-    """Partner Central prépare une écriture et attend une approbation."""
+    """Partner Central prepares a write and waits for an approval."""
     return answered(
         use("t0", "get_full_opportunity", Identifier="O1"),
         done("t0"),
@@ -87,7 +87,7 @@ WRITTEN = answered(done("tooluse_1"), said("Opportunité O1 mise à jour."))
 
 
 def agent_over(*answers: CallToolResult | MCPError) -> tuple[PartnerCentralAgent, FakeClient]:
-    """Vrai client Partner Central, branché sur des réponses préparées, sans attente."""
+    """Real Partner Central client, plugged into canned replies, with no wait."""
     client = FakeClient(*answers)
 
     async def no_wait(seconds: float) -> None:
@@ -97,7 +97,7 @@ def agent_over(*answers: CallToolResult | MCPError) -> tuple[PartnerCentralAgent
 
 
 def approvals(client: FakeClient) -> list[str]:
-    """Appels d'outil approuvés, dans l'ordre."""
+    """Approved tool calls, in order."""
     return [
         block["toolUseId"]
         for message in client.sent()

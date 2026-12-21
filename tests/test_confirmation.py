@@ -155,7 +155,7 @@ def test_no_pending_write_puts_the_proposal_in_error(
 ) -> None:
     action, client = ask(store, queue, *replies)
     assert action is None
-    assert len(client.sent()) == len(replies)  # une seule relance, et pas après une erreur
+    assert len(client.sent()) == len(replies)  # only one nudge, and none after an error
     proposal = store.get(PIPELINE)
     assert proposal is not None
     assert (proposal.state, proposal.error_code) == (State.ERROR, code)
@@ -178,7 +178,7 @@ def test_a_write_asked_in_text_is_prepared_after_one_nudge(
     action, client = ask(store, queue, answered(said("Confirmez-vous ?")), write_requested())
     assert action is not None
     assert client.sent()[1]["content"] == [{"type": "text", "text": PROCEED}]
-    assert boond_api.flags_on(action) == {6}  # l'écriture attend toujours le commercial
+    assert boond_api.flags_on(action) == {6}  # the write still waits for the salesperson
 
 
 def test_a_proposal_in_error_can_ask_again(store: MappingStore, queue: BoondReviewQueue) -> None:
@@ -240,7 +240,7 @@ def test_every_pending_write_of_the_confirmation_is_approved(
 
     assert [block["content"][0]["toolUseId"] for block in client.sent()] == ["a", "b"]
     assert len(done_.written) == 1
-    assert boond_api.flags_on(action) == {7}  # « ACE à confirmer » retiré
+    assert boond_api.flags_on(action) == {7}  # "ACE à confirmer" removed
 
 
 def test_a_refusal_in_boond_rejects_the_write_and_is_final(
@@ -535,7 +535,7 @@ def creating(
     follow: str | None = SUBMIT,
     at: datetime = LATER,
 ) -> tuple[Confirmations, FakeClient]:
-    """Création confirmée dans Boond, puis réponses de Partner Central à partir de l'approbation."""
+    """Creation confirmed in Boond, then the Partner Central replies from the approval onward."""
     proposal = validated(store, TO_ACE, None)
     action, _ = ask(store, queue, write_requested(), proposal=proposal)
     boond_api.decide(action, "ACE confirmé", replacing="ACE à confirmer")

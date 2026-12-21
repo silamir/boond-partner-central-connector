@@ -1,21 +1,19 @@
-"""Brouillon d'opportunité ACE à partir d'une opportunité Boond (ACE-02).
+"""ACE opportunity draft built from a Boond opportunity.
 
-Le brouillon réunit deux sources. **Boond** est la source de vérité du client
-et du projet : société (nom, site, ville, code postal, pays), contact
-principal, titre, description et date de clôture visée de l'opportunité. Une
-donnée absente ou invalide se corrige dans Boond, pas dans le brouillon.
+The draft combines two sources. **Boond** is the source of truth for the customer and the
+project: company (name, website, city, postal code, country), main contact, and the title,
+description and target close date of the opportunity. Missing or invalid data is fixed in
+Boond, not in the draft.
 
-**Claude** apporte ce que Boond ne sait pas : secteur, cas d'usage, modèles de
-livraison, activités commerciales, besoins d'AWS, type d'opportunité et
-dépense AWS mensuelle estimée du client (``AceChoices``). Ces choix viennent
-de listes fermées d'ACE, plus un nombre : la table les garde, sans texte
-libre, pour reconstruire le même brouillon au moment de l'écriture.
+**Claude** provides what Boond does not know: industry, use case, delivery models, sales
+activities, needs from AWS, opportunity type and the customer's estimated monthly AWS spend
+(``AceChoices``). These choices come from closed ACE lists, plus a number: the table keeps
+them, with no free text, to rebuild the same draft at write time.
 
-``AceDraft.problems`` vérifie ce qu'ACE exige pour créer l'opportunité ;
-``AceDraft.payload`` est la requête ``CreateOpportunity`` (sans
-``ClientToken``) que l'agent MCP Partner Central écrira après la double
-validation (ACE-03). Le commercial voit ce brouillon, champ par champ, dans
-l'action Boond de la validation n° 1.
+``AceDraft.problems`` checks what ACE requires to create the opportunity;
+``AceDraft.payload`` is the ``CreateOpportunity`` request (without ``ClientToken``) that the
+AWS Partner Central agent will write after the double validation. The salesperson sees this
+draft, field by field, in the Boond action of the first validation.
 """
 
 import html
@@ -33,11 +31,11 @@ from boond_partner_central.mappings import Ref, boond
 from boond_partner_central.review_queue import ToolCaller
 
 CURRENCY: Final = "USD"
-"""Une dépense en euros exige la partition du cloud souverain européen (aws-eusc)."""
+"""A spend in euros requires the AWS European Sovereign Cloud partition (aws-eusc)."""
 DEFAULT_SOLUTION: Final = "Prestations du partenaire sur AWS"
-"""Sans solution enregistrée dans Partner Central, ACE exige cette description.
+"""Without a solution registered in Partner Central, ACE requires this description.
 
-Chaque partenaire donne la sienne (``Settings.solution``)."""
+Each partner gives its own (``Settings.solution``)."""
 STAGE: Final = "Prospect"
 MAX_MONTHLY_SPEND: Final = 10_000_000
 
@@ -103,7 +101,7 @@ USE_CASES: Final = frozenset(
         "Web development & DevOps",
     }
 )
-"""Valeurs de ``Project.CustomerUseCase`` (référence de l'API Selling, type Project)."""
+"""Values of ``Project.CustomerUseCase`` (Selling API reference, Project type)."""
 
 COUNTRIES: Final = {
     "france": "FR",
@@ -125,7 +123,7 @@ COUNTRIES: Final = {
     "états-unis": "US",
     "etats-unis": "US",
 }
-"""Pays tels que Boond les écrit ; un code ISO à deux lettres est aussi accepté."""
+"""Countries as Boond writes them; a two-letter ISO code is accepted too."""
 
 _EMAIL = re.compile(r"[a-z0-9!#$%&'*+/=?^_`{|}~.-]+@[a-z0-9.-]+\.[a-z]{2,}")
 _TAG = re.compile(r"<[^>]+>")
@@ -133,12 +131,12 @@ _TAG = re.compile(r"<[^>]+>")
 
 @dataclass(frozen=True)
 class AceChoices:
-    """Ce que Claude choisit pour ACE : des valeurs de listes fermées et un montant."""
+    """What Claude chooses for ACE: values from closed lists and an amount."""
 
     industry: str
     use_case: str
     monthly_aws_spend: int
-    """Dépense AWS mensuelle estimée du client, en dollars US."""
+    """Estimated monthly AWS spend of the customer, in US dollars."""
     delivery_models: tuple[str, ...] = ("Professional Services",)
     sales_activities: tuple[str, ...] = ("Initialized discussions with customer",)
     primary_needs: tuple[str, ...] = ("Co-Sell - Technical Consultation",)
@@ -165,7 +163,7 @@ class AceChoices:
         return found
 
     def as_item(self) -> dict[str, Any]:
-        """Valeur gardée dans la table : codes de listes fermées et montant."""
+        """Value kept in the table: closed-list codes and amount."""
         return {
             "industry": self.industry,
             "use_case": self.use_case,
@@ -212,7 +210,7 @@ class Contact:
 
 @dataclass(frozen=True)
 class BoondFacts:
-    """Ce que le brouillon prend dans Boond."""
+    """What the draft takes from Boond."""
 
     opportunity: Ref
     title: str
@@ -223,12 +221,12 @@ class BoondFacts:
 
 
 def plain_text(value: str) -> str:
-    """Texte d'un champ Boond, sans balises HTML ni espaces superflus."""
+    """Text of a Boond field, without HTML tags or extra whitespace."""
     return " ".join(html.unescape(_TAG.sub(" ", value)).split())
 
 
 async def read_facts(client: ToolCaller, opportunity: Ref) -> BoondFacts:
-    """L'opportunité Boond, sa société et son contact principal, par la Gateway."""
+    """The Boond opportunity, its company and its main contact, through the Gateway."""
     data = await read_record(client, "boond_opportunities_information", opportunity.id)
     customer = contact = None
     company_id = related(data, "company")
@@ -261,7 +259,7 @@ async def read_facts(client: ToolCaller, opportunity: Ref) -> BoondFacts:
 
 
 def country_code(country: str) -> str | None:
-    """Code ISO à deux lettres d'un pays Boond, s'il est connu."""
+    """Two-letter ISO code of a Boond country, if it is known."""
     value = country.strip()
     if value.upper() in COUNTRY_CODES and len(value) == 2:
         return value.upper()
@@ -277,21 +275,21 @@ def website_url(website: str) -> str:
 
 @dataclass(frozen=True)
 class AceDraft:
-    """Opportunité ACE à créer, tirée de Boond et des choix de Claude."""
+    """ACE opportunity to create, taken from Boond and from Claude's choices."""
 
     facts: BoondFacts
     choices: AceChoices
     catalog: str
     solution: str = DEFAULT_SOLUTION
-    """Solution du partenaire (``Settings.solution``)."""
+    """Partner solution (``Settings.solution``)."""
 
     @property
     def partner_identifier(self) -> str:
-        """Identifiant Boond préfixé (``AO…``), pour retrouver l'opportunité dans ACE."""
+        """Prefixed Boond ID (``AO…``), to find the opportunity in ACE."""
         return partner_identifier(self.facts.opportunity)
 
     def problems(self, today: date) -> list[str]:
-        """Ce qui empêche ACE de créer l'opportunité ; vide si le brouillon est complet."""
+        """What prevents ACE from creating the opportunity; empty if the draft is complete."""
         facts, customer = self.facts, self.facts.customer
         found = list(self.choices.problems())
         if customer is None:
@@ -311,7 +309,7 @@ class AceDraft:
         return found
 
     def payload(self) -> dict[str, Any]:
-        """Requête ``CreateOpportunity``, sans ``ClientToken`` (voir ``problems``)."""
+        """``CreateOpportunity`` request, without ``ClientToken`` (see ``problems``)."""
         facts, choices = self.facts, self.choices
         customer = facts.customer or Customer("", "", "", "", "")
         address = {"CountryCode": country_code(customer.country) or customer.country}
@@ -368,7 +366,7 @@ class AceDraft:
         return request
 
     def lines(self) -> list[str]:
-        """Le brouillon champ par champ, pour l'action Boond de la validation n° 1."""
+        """The draft field by field, for the Boond action of the first validation."""
         request = {key: value for key, value in self.payload().items() if key != "Catalog"}
         return [f"Brouillon ACE (catalog {self.catalog}) :", *field_lines(request)]
 
@@ -401,12 +399,12 @@ def _closing_problems(closing_date: str, today: date) -> list[str]:
 
 
 def partner_identifier(opportunity: Ref) -> str:
-    """Identifiant partenaire ACE d'une opportunité Boond : ``AO`` et son identifiant."""
+    """ACE partner ID of a Boond opportunity: ``AO`` followed by its ID."""
     return f"AO{opportunity.id}"
 
 
 def opportunity_ref(identifier: str) -> Ref:
-    """Opportunité Boond d'un identifiant préfixé ``AO…`` d'ACE."""
+    """Boond opportunity of an ``AO…`` prefixed ID from ACE."""
     if not re.fullmatch(r"AO\d+", identifier):
         raise ValueError(f"identifiant partenaire inattendu : {identifier!r}")
     return boond("opportunity", identifier.removeprefix("AO"))
