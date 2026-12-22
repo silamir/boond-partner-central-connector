@@ -15,6 +15,11 @@ Boond, the source of truth, as it stands now:
     only, then confirmed in Boond (second validation, ``boond_partner_central.confirmation``),
     like a declaration. The confirmation starts with what the update changes in ACE.
 
+The prepared update may do less than the fix (the agent leaves out a stage that ACE does not
+let it change), never something else (``accepts``): asked for a stage only on an opportunity
+not yet submitted, the agent prepared its submission to AWS instead (``Sandbox``, 2026-12-22).
+Anything else is refused at once, and a note in Boond tells the salesperson.
+
 A fix whose confirmation expired is requested again (``to_request``).
 """
 
@@ -27,15 +32,17 @@ from typing import Any, Final
 from botocore.exceptions import BotoCoreError, ClientError
 from mcp.shared.exceptions import MCPError
 
+from boond_partner_central.agent.partner_central_agent import PendingWrite
 from boond_partner_central.boond_records import BoondReadError, read_record
 from boond_partner_central.confirmation import (
+    Accept,
     Explain,
     Relay,
     nothing_to_write,
     request_confirmation,
     to_request,
 )
-from boond_partner_central.fields import dotted_fields
+from boond_partner_central.fields import dotted_fields, unwrap_payload
 from boond_partner_central.hygiene import AceSide, BoondSide, compare
 from boond_partner_central.mappings import Action, Proposal, Ref, System, TransitionRefused
 from boond_partner_central.partner_central_reader import PartnerCentralReader
@@ -48,6 +55,9 @@ GAP_FIELDS: Final = {"stage": STAGE, "close_date": CLOSE_DATE}
 
 ENVELOPE: Final = frozenset({"Catalog", "Identifier", "LastModifiedDate", "ClientToken"})
 """Fields that identify the update rather than change the opportunity: not shown as changes."""
+
+UPDATE_TOOL: Final = "update_opportunity_enhanced"
+"""Tool of the AWS Partner Central agent that updates an opportunity."""
 
 IN_REVIEW: Final = frozenset({"Submitted", "In review"})
 """AWS review statuses during which ACE refuses an update."""
@@ -67,6 +77,10 @@ BLOCKED: Final = {
         "à jour dans Boond, l'agent proposera une nouvelle correction."
     ),
 }
+NOT_PREPARED: Final = (
+    "Partner Central n'a pas préparé cette mise à jour telle que vous l'avez validée : rien "
+    "n'a été écrit. Faites la correction vous-même dans Partner Central."
+)
 """Fixes the agent does not write, by error code, with what the salesperson can do."""
 
 
@@ -103,6 +117,25 @@ def instruction(catalog: str, identifier: str, fix: Mapping[str, str]) -> str:
     return UPDATE.format(catalog=catalog, identifier=identifier, changes=changes)
 
 
+def accepts(identifier: str, fix: Mapping[str, str]) -> Accept:
+    """A single update of ``identifier`` that writes part of ``fix`` and nothing else."""
+
+    def accept(writes: list[PendingWrite]) -> bool:
+        if len(writes) != 1 or writes[0].tool != UPDATE_TOOL:
+            return False
+        payload = unwrap_payload(writes[0].parameters)
+        if not isinstance(payload, dict) or payload.get("Identifier") != identifier:
+            return False
+        changes = {
+            path: value
+            for path, value in dotted_fields(payload)
+            if path.split(".")[0] not in ENVELOPE
+        }
+        return bool(changes) and all(fix.get(path) == value for path, value in changes.items())
+
+    return accept
+
+
 def explain_changes(identifier: str, current: Mapping[str, Any], fix: Mapping[str, str]) -> Explain:
     """What the prepared update changes in ACE, and any gap with the validated fix."""
     before = dict(dotted_fields(current))
@@ -132,10 +165,10 @@ def report_lines(identifier: str, opportunity: Mapping[str, Any] | None) -> list
     close = str(life_cycle.get("TargetCloseDate") or "inconnue")[:10]
     review = life_cycle.get("ReviewStatus") or "inconnu"
     return [
-        f"Co-sell AWS · opportunité ACE {identifier} alignée sur Boond",
-        "Correction de pipeline validée dans Boond, appliquée par l'agent Boond Co-sell "
-        "Copilot après double validation (ou déjà présente dans ACE).",
-        f"Étape ACE : {stage} · date de clôture visée : {close} · statut de revue AWS : {review}.",
+        f"Co-sell AWS · correction de pipeline · opportunité ACE {identifier}",
+        "Correction validée dans Boond : l'agent Boond Co-sell Copilot a écrit dans ACE ce que "
+        "vous avez confirmé, ou rien si ACE était déjà à jour.",
+        f"Dans ACE : étape {stage} · date de clôture visée {close} · statut de revue AWS {review}.",
     ]
 
 
@@ -150,7 +183,7 @@ class PipelineWrites:
     blocked: list[str] = field(default_factory=list)
     """Fixes the agent does not write (``BLOCKED``): a note in Boond says why."""
     failed: list[str] = field(default_factory=list)
-    """Request refused by Partner Central, or its confirmation not posted."""
+    """Update not prepared as asked by Partner Central, or its confirmation not posted."""
     retry: list[str] = field(default_factory=list)
     """Read failed: the proposal stays as it is, for the next run."""
 
@@ -189,7 +222,10 @@ class _Writer:
             return
         code = blocked(fix, self.now.date())
         if code is not None:
-            await self._block(proposal, code, ace_ref)
+            await asyncio.to_thread(
+                self.relay.store.mark_error, proposal.subject, proposal.version, code
+            )
+            await self._not_updated(proposal, ace_ref, BLOCKED[code])
             self.done.blocked.append(described)
             return
         action = await request_confirmation(
@@ -197,13 +233,18 @@ class _Writer:
             proposal,
             instruction(self.catalog, ace_ref.id, fix),
             explain=explain_changes(ace_ref.id, current, fix),
+            accept=accepts(ace_ref.id, fix),
         )
-        (self.done.requested if action else self.done.failed).append(described)
+        if action is None:
+            await self._not_updated(proposal, ace_ref, NOT_PREPARED)
+            self.done.failed.append(described)
+            return
+        self.done.requested.append(described)
 
-    async def _block(self, proposal: Proposal, code: str, ace: Ref) -> None:
-        store, queue = self.relay.store, self.relay.queue
-        await asyncio.to_thread(store.mark_error, proposal.subject, proposal.version, code)
-        lines = [f"Co-sell AWS · opportunité ACE {ace.id} non mise à jour", BLOCKED[code]]
+    async def _not_updated(self, proposal: Proposal, ace: Ref, why: str) -> None:
+        """Note in Boond: the ACE opportunity was not updated, and what to do."""
+        queue = self.relay.queue
+        lines = [f"Co-sell AWS · opportunité ACE {ace.id} non mise à jour", why]
         draft = Draft(proposal.subject, proposal.version, "report", proposal.target)
         try:
             anchor = await queue.anchor_for(draft, self.relay.validator)

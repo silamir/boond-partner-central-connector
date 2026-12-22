@@ -16,7 +16,7 @@ it, so the write is requested again (``to_request``), with a new confirmation in
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
@@ -51,11 +51,18 @@ EXPIRED: Final = "confirmation_expired"
 
 REFUSAL = "Écriture refusée par le commercial dans Boond (validation n° 2)."
 
+NOT_AS_ASKED: Final = "write_not_as_asked"
+"""Error of a request whose prepared writes are not the ones asked (``Accept``)."""
+NOT_AS_ASKED_REFUSAL: Final = "Écriture refusée d'office : ce n'est pas l'écriture demandée."
+
 TargetOf = Callable[[Proposal, Reply], Ref | None]
 """Written object, from the proposal and the final reply of Partner Central."""
 
 Explain = Callable[[Any], list[str]]
 """Lines shown before the writes, from the fields of the first one (gaps, changes)."""
+
+Accept = Callable[[list[PendingWrite]], bool]
+"""Whether the writes Partner Central prepared are the ones asked; if not, they are refused."""
 
 AfterWrite = Callable[[Proposal, Ref], Awaitable[None]]
 """What follows a write recorded in the table, for example reporting it in Boond."""
@@ -124,12 +131,15 @@ async def request_confirmation(
     proposal: Proposal,
     instruction: str,
     explain: Explain | None = None,
+    accept: Accept = lambda writes: True,
 ) -> Ref | None:
     """Request the write of ``proposal`` from Partner Central and post its confirmation in Boond.
 
     ``explain`` gives the lines shown before the writes (``render_writes``), for example the
-    gaps with the validated draft. Return the Boond confirmation action, or ``None`` if the
-    request fails: the proposal then goes into error, with a short code.
+    gaps with the validated draft. Writes that ``accept`` turns down are refused at once in
+    Partner Central: nothing is posted in Boond (``NOT_AS_ASKED``). Return the Boond
+    confirmation action, or ``None`` if the request fails: the proposal then goes into
+    error, with a short code.
     """
     if proposal.state not in (State.VALIDATED, State.ERROR):
         raise ValueError(f"{proposal.subject.describe(proposal.version)} : pas validée")
@@ -139,11 +149,26 @@ async def request_confirmation(
         code = "pc_error" if reply.status is Status.ERROR else "no_write_requested"
         await asyncio.to_thread(relay.store.mark_error, subject, version, code)
         return None
+    if not accept(reply.pending):
+        session = relay.partner_central.resume(reply.session_id)
+        ids = [write.tool_use_id for write in reply.pending]
+        await _refuse(session, ids, NOT_AS_ASKED_REFUSAL)
+        await asyncio.to_thread(relay.store.mark_error, subject, version, NOT_AS_ASKED)
+        return None
     try:
         return await _post(relay, proposal, reply, explain=explain)
     except (ReviewError, ValueError):
         await asyncio.to_thread(relay.store.mark_error, subject, version, "confirmation_not_posted")
         return None
+
+
+async def _refuse(session: PartnerCentralAgent, tool_use_ids: Iterable[str], message: str) -> None:
+    """Refuse pending writes; a refusal holds even if the Partner Central session is gone."""
+    for tool_use_id in tool_use_ids:
+        try:
+            await session.answer(tool_use_id, Decision.REJECT, message)
+        except (PartnerCentralAgentError, MCPError):
+            return
 
 
 def to_request(store: MappingStore) -> list[Proposal]:
@@ -263,7 +288,7 @@ class _Sync:
         self.closing.append(confirmation.action)
         session = self.relay.partner_central.resume(confirmation.session_id)
         if verdict is Verdict.REFUSED:
-            await self._reject(session, confirmation)
+            await _refuse(session, confirmation.tool_use_ids, REFUSAL)
             self.done.refused.append(described)
             if confirmation.created is not None:
                 # The refused step follows a completed creation: the link stays valid.
@@ -343,14 +368,6 @@ class _Sync:
         for tool_use_id in others:
             reply = await session.answer(tool_use_id, Decision.APPROVE)
         return reply
-
-    async def _reject(self, session: PartnerCentralAgent, confirmation: Confirmation) -> None:
-        # The refusal holds in the table even if the Partner Central session has expired.
-        for tool_use_id in confirmation.tool_use_ids:
-            try:
-                await session.answer(tool_use_id, Decision.REJECT, REFUSAL)
-            except (PartnerCentralAgentError, MCPError):
-                return
 
     async def _fail(
         self, proposal: Proposal, confirmation: Confirmation, code: str, bucket: list[str]

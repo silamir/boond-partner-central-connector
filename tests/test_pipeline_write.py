@@ -13,7 +13,8 @@ from partner import BOOND_STATES
 from pc_fakes import agent_over, answered, done, use
 
 from boond_partner_central.ace_write import report_in_boond
-from boond_partner_central.confirmation import EXPIRED, Relay
+from boond_partner_central.agent.partner_central_agent import PendingWrite
+from boond_partner_central.confirmation import EXPIRED, NOT_AS_ASKED, Relay
 from boond_partner_central.mappings import (
     Action,
     MappingStore,
@@ -25,7 +26,10 @@ from boond_partner_central.mappings import (
 )
 from boond_partner_central.pipeline_write import (
     BLOCKED,
+    NOT_PREPARED,
+    UPDATE_TOOL,
     PipelineWrites,
+    accepts,
     request_pipeline_writes,
     sides,
 )
@@ -66,9 +70,8 @@ class FakeAceReader:
         return self.opportunity
 
 
-def update_requested(**life_cycle: str) -> Any:
-    """Partner Central prepares the update of O1 and waits for an approval."""
-    payload = {"payload": {"Identifier": ACE.id, "LifeCycle": life_cycle}}
+def prepared(tool: str, payload: dict[str, Any]) -> Any:
+    """Partner Central prepares a write with ``tool`` and waits for an approval."""
     return answered(
         use("t0", "get_full_opportunity", Identifier=ACE.id),
         done("t0"),
@@ -76,12 +79,17 @@ def update_requested(**life_cycle: str) -> Any:
             "type": "serverToolUse",
             "content": {
                 "toolUseId": "tooluse_1",
-                "name": "update_opportunity_enhanced",
-                "input": json.dumps(payload),
+                "name": tool,
+                "input": json.dumps({"payload": payload}),
             },
         },
         status="requires_approval",
     )
+
+
+def update_requested(**life_cycle: str) -> Any:
+    """Partner Central prepares the update of O1 and waits for an approval."""
+    return prepared(UPDATE_TOOL, {"Identifier": ACE.id, "LifeCycle": life_cycle})
 
 
 @pytest.fixture
@@ -142,20 +150,66 @@ def test_a_validated_fix_is_asked_to_partner_central_with_its_fields_only(
     assert boond_api.flags_on(boond("action", 100)) == {6}
 
 
-def test_a_prepared_update_that_differs_from_the_fix_is_flagged(
+def test_an_update_doing_less_than_the_fix_is_confirmed_with_a_warning(
     store: MappingStore, boond_api: FakeBoond
 ) -> None:
     validated(store)
-    answer = update_requested(Stage="Committed")
+    answer = update_requested(TargetCloseDate="2027-02-15")
 
-    writes(store, boond_api, FakeAceReader(), answer)
+    done_, _ = writes(store, boond_api, FakeAceReader(), answer)
 
+    assert done_.requested == [DESCRIBED]
     text = boond_api.actions["100"]["arguments"]["text"]
-    assert "- attention : LifeCycle.Stage demandé « Qualified », préparé « Committed »" in text
-    assert (
-        "- attention : LifeCycle.TargetCloseDate demandé « 2027-02-15 », préparé « (absent) »"
-        in text
-    )
+    assert "- attention : LifeCycle.Stage demandé « Qualified », préparé « (absent) »" in text
+    assert "- LifeCycle.TargetCloseDate : 2027-01-31 → 2027-02-15<br>" in text
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        update_requested(Stage="Committed"),
+        # Observed in Sandbox: asked for a stage, the agent prepared the submission to AWS.
+        prepared(
+            "start_engagement_from_opportunity_task",
+            {"Identifier": ACE.id, "AwsSubmission": {"InvolvementType": "Co-Sell"}},
+        ),
+    ],
+)
+def test_a_write_other_than_the_fix_is_refused_and_explained_in_boond(
+    store: MappingStore, boond_api: FakeBoond, answer: Any
+) -> None:
+    validated(store)
+
+    done_, client = writes(store, boond_api, FakeAceReader(), answer, answered())
+
+    assert done_.failed == [DESCRIBED]
+    refusal = client.sent()[1]["content"][0]
+    assert (refusal["toolUseId"], refusal["decision"]) == ("tooluse_1", "reject")
+    failed = store.get(FIX)
+    assert failed is not None and (failed.state, failed.error_code) == (State.ERROR, NOT_AS_ASKED)
+    (note,) = boond_api.actions.values()  # no confirmation: only the note
+    assert note["flags"] == set()
+    assert note["arguments"]["text"].endswith(NOT_PREPARED)
+
+
+@pytest.mark.parametrize(
+    "pending",
+    [
+        [],
+        [PendingWrite("a", UPDATE_TOOL, {"Identifier": "O1", "LifeCycle": {"Stage": "Qualified"}})]
+        * 2,
+        [PendingWrite("a", UPDATE_TOOL, {"Identifier": "O9", "LifeCycle": {"Stage": "Qualified"}})],
+        [PendingWrite("a", UPDATE_TOOL, {"payload": ["O1"]})],
+        [PendingWrite("a", UPDATE_TOOL, {"Identifier": "O1"})],  # changes nothing
+    ],
+)
+def test_only_one_update_of_the_opportunity_within_the_fix_is_accepted(
+    pending: list[PendingWrite],
+) -> None:
+    accept = accepts("O1", {"LifeCycle.Stage": "Qualified"})
+    assert not accept(pending)
+    good = PendingWrite("a", UPDATE_TOOL, {"Identifier": "O1", "LifeCycle": {"Stage": "Qualified"}})
+    assert accept([good])
 
 
 def test_a_fix_already_in_ace_is_closed_without_a_write(
@@ -286,13 +340,13 @@ def test_both_sides_are_found_whatever_the_direction(store: MappingStore) -> Non
     [
         (
             False,
-            "Étape ACE : Qualified · date de clôture visée : 2027-02-15 · "
-            "statut de revue AWS : Approved.",
+            "Dans ACE : étape Qualified · date de clôture visée 2027-02-15 · "
+            "statut de revue AWS Approved.",
         ),
         (
             True,
-            "Étape ACE : inconnue · date de clôture visée : inconnue · "
-            "statut de revue AWS : inconnu.",
+            "Dans ACE : étape inconnue · date de clôture visée inconnue · "
+            "statut de revue AWS inconnu.",
         ),
     ],
 )
@@ -309,5 +363,5 @@ def test_a_written_fix_is_reported_on_the_boond_opportunity(
     (note,) = boond_api.actions.values()
     assert note["arguments"]["opportunityId"] == "7"
     lines = note["arguments"]["text"].split("<br>")
-    assert lines[0] == "Co-sell AWS · opportunité ACE O1 alignée sur Boond"
+    assert lines[0] == "Co-sell AWS · correction de pipeline · opportunité ACE O1"
     assert lines[-1] == expected
