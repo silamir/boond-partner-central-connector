@@ -46,6 +46,7 @@ from boond_partner_central.confirmation import (
     FollowUp,
     Relay,
     TargetOf,
+    gaps_with,
     known_target,
     link_without_write,
     request_confirmation,
@@ -245,7 +246,7 @@ class _Writer:
             self.done.failed.append(described)
             return
         action = await request_confirmation(
-            self.relay, proposal, instruction(draft), expected_fields(draft)
+            self.relay, proposal, instruction(draft), gaps_with(expected_fields(draft))
         )
         (self.done.requested if action else self.done.failed).append(described)
 

@@ -466,7 +466,7 @@ def test_gaps_with_the_validated_draft_come_first() -> None:
         PendingWrite("a", "opportunity_creator", {"payload": {"Title": "Data", "Stage": "B"}})
     ]
     expected = {"Title": "Data", "Stage": "A", "NationalSecurity": "No"}
-    assert render_writes(writes, expected) == [
+    assert render_writes(writes, module.gaps_with(expected)) == [
         "Écarts avec le brouillon validé (validation n° 1) :",
         "- retiré : NationalSecurity (No)",
         "- modifié : Stage : A → B",
@@ -475,7 +475,7 @@ def test_gaps_with_the_validated_draft_come_first() -> None:
         "- Title : Data",
         "- Stage : B",
     ]
-    assert render_writes(writes, {"Title": "Data", "Stage": "B"})[:2] == [
+    assert render_writes(writes, module.gaps_with({"Title": "Data", "Stage": "B"}))[:2] == [
         "Aucun écart avec le brouillon validé (validation n° 1).",
         "",
     ]
@@ -487,7 +487,7 @@ def test_the_draft_is_compared_in_the_confirmation_posted_in_boond(
     pc, _ = agent_over(write_requested())
     relay = Relay(store, queue, pc, VALIDATOR, now=lambda: ASKED)
     expected = {"Identifier": "O1", "LifeCycle": {"NextSteps": "Atelier"}, "Extra": "x"}
-    run(request_confirmation(relay, validated(store), INSTRUCTION, expected))
+    run(request_confirmation(relay, validated(store), INSTRUCTION, module.gaps_with(expected)))
     text = boond_api.actions["100"]["arguments"]["text"]
     assert "Écarts avec le brouillon validé (validation n° 1) :<br>- retiré : Extra (x)" in text
 

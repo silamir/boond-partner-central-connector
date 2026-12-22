@@ -79,29 +79,26 @@ def known_target(proposal: Proposal, reply: Reply) -> Ref | None:
     return proposal.target
 
 
-def render_writes(
-    writes: list[PendingWrite],
-    expected: Mapping[str, Any] | None = None,
-    explain: Explain | None = None,
-) -> list[str]:
+def render_writes(writes: list[PendingWrite], explain: Explain | None = None) -> list[str]:
     """Pending writes, field by field, for the salesperson.
 
-    ``expected`` is the draft validated at the first validation: its gaps with the first
-    write prepared by Partner Central are shown first. ``explain`` replaces them with other
-    lines, for example the changes an update makes.
+    ``explain`` gives lines to show first, from the first write prepared by Partner Central:
+    its gaps with the draft validated at the first validation (``gaps_with``), or the
+    changes an update makes.
     """
     first = writes[0] if writes else None
-    lines: list[str] = []
-    if first is not None and explain is not None:
-        lines = explain(unwrap_payload(first.parameters))
-    elif first is not None and expected:
-        lines = draft_gaps(dict(expected), unwrap_payload(first.parameters))
+    lines = explain(unwrap_payload(first.parameters)) if explain and first else []
     for write in writes:
         lines += [
             f"Écriture Partner Central : {write.tool}",
             *field_lines(unwrap_payload(write.parameters)),
         ]
     return lines
+
+
+def gaps_with(expected: Mapping[str, Any]) -> Explain:
+    """Gaps of the prepared write with the validated draft ``expected``."""
+    return lambda written: draft_gaps(dict(expected), written)
 
 
 def _now() -> datetime:
@@ -126,15 +123,13 @@ async def request_confirmation(
     relay: Relay,
     proposal: Proposal,
     instruction: str,
-    expected: Mapping[str, Any] | None = None,
     explain: Explain | None = None,
 ) -> Ref | None:
     """Request the write of ``proposal`` from Partner Central and post its confirmation in Boond.
 
-    ``expected`` is the validated draft, to show its gaps with what Partner Central is going
-    to write; ``explain`` gives other lines to show first (``render_writes``). Return the
-    Boond confirmation action, or ``None`` if the request fails: the proposal then goes into
-    error, with a short code.
+    ``explain`` gives the lines shown before the writes (``render_writes``), for example the
+    gaps with the validated draft. Return the Boond confirmation action, or ``None`` if the
+    request fails: the proposal then goes into error, with a short code.
     """
     if proposal.state not in (State.VALIDATED, State.ERROR):
         raise ValueError(f"{proposal.subject.describe(proposal.version)} : pas validée")
@@ -145,7 +140,7 @@ async def request_confirmation(
         await asyncio.to_thread(relay.store.mark_error, subject, version, code)
         return None
     try:
-        return await _post(relay, proposal, reply, expected, explain=explain)
+        return await _post(relay, proposal, reply, explain=explain)
     except (ReviewError, ValueError):
         await asyncio.to_thread(relay.store.mark_error, subject, version, "confirmation_not_posted")
         return None
@@ -211,7 +206,6 @@ async def _post(
     relay: Relay,
     proposal: Proposal,
     reply: Reply,
-    expected: Mapping[str, Any] | None = None,
     created: Ref | None = None,
     explain: Explain | None = None,
 ) -> Ref:
@@ -220,7 +214,7 @@ async def _post(
     draft = Draft(subject, version, "confirmation", proposal.target)
     anchor = await relay.queue.anchor_for(draft, relay.validator)
     action = await relay.queue.post_confirmation(
-        subject, version, anchor, render_writes(reply.pending, expected, explain)
+        subject, version, anchor, render_writes(reply.pending, explain=explain)
     )
     confirmation = Confirmation(
         action=action,
