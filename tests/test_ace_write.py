@@ -21,7 +21,7 @@ from boond_partner_central.ace_write import (
     targets,
 )
 from boond_partner_central.agent.partner_central_agent import Reply, Status
-from boond_partner_central.confirmation import Relay
+from boond_partner_central.confirmation import EXPIRED, Relay
 from boond_partner_central.mappings import (
     Action,
     MappingStore,
@@ -214,6 +214,44 @@ def test_an_unreadable_boond_opportunity_is_retried_next_run(
     assert done.retry == ["boond#opportunity#7 opportunity_to_ace v1"]
     waiting = store.get(TO_ACE)
     assert waiting is not None and waiting.state is State.VALIDATED
+
+
+def test_a_declaration_whose_confirmation_expired_is_requested_again(
+    store: MappingStore, boond_api: FakeBoond
+) -> None:
+    validated(store, ace=CHOICES.as_item())
+    store.mark_error(TO_ACE, "v1", EXPIRED)
+
+    done, client = writes(store, boond_api, FakeAceReader(), creation_requested())
+
+    assert done.requested == ["boond#opportunity#7 opportunity_to_ace v1"]
+    assert len(client.sent()) == 1
+    proposal = store.get(TO_ACE)
+    assert proposal is not None
+    assert (proposal.state, proposal.error_code) == (State.CONFIRMING, None)
+
+
+def test_an_expired_declaration_found_in_ace_meanwhile_is_linked(
+    store: MappingStore, boond_api: FakeBoond
+) -> None:
+    validated(store, ace=CHOICES.as_item())
+    store.mark_error(TO_ACE, "v1", EXPIRED)
+
+    done, client = writes(store, boond_api, FakeAceReader(in_ace("AO7")))
+
+    assert done.linked == ["boond#opportunity#7 opportunity_to_ace v1"]
+    assert client.sent() == []
+    linked = store.get(TO_ACE)
+    assert linked is not None and linked.state is State.WRITTEN and linked.target == ACE
+
+
+@pytest.mark.parametrize("code", ["pc_error", "draft_incomplete", "confirmation_failed"])
+def test_a_declaration_in_another_error_is_not_retried(
+    store: MappingStore, boond_api: FakeBoond, code: str
+) -> None:
+    validated(store, ace=CHOICES.as_item())
+    store.mark_error(TO_ACE, "v1", code)
+    assert writes(store, boond_api, FakeAceReader())[0] == AceWrites()
 
 
 def test_other_validated_proposals_are_left_to_their_own_flow(

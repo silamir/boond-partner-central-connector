@@ -294,6 +294,53 @@ def test_an_unanswered_request_expires_before_the_session(
     assert boond_api.flags_on(action) == set()
 
 
+def test_a_confirmation_given_too_late_is_not_passed_on(
+    store: MappingStore, queue: BoondReviewQueue, boond_api: FakeBoond
+) -> None:
+    action, _ = ask(store, queue, write_requested())
+    boond_api.decide(action, "ACE confirmé", replacing="ACE à confirmer")
+
+    done_, client = sync(store, queue, at=ASKED + module.CONFIRMATION_TTL)
+
+    assert done_.expired == ["pc#opportunity#O1 pipeline_update v1"]
+    assert client.calls == []
+    proposal = store.get(PIPELINE)
+    assert proposal is not None
+    assert (proposal.state, proposal.error_code) == (State.ERROR, module.EXPIRED)
+
+
+def test_only_validated_and_expired_proposals_are_to_request(
+    store: MappingStore, queue: BoondReviewQueue
+) -> None:
+    ask(store, queue, write_requested())
+    sync(store, queue, at=ASKED + module.CONFIRMATION_TTL)
+    failed = Subject(OPPORTUNITY, Action.OPPORTUNITY_TO_ACE)
+    validated(store, failed, None)
+    store.mark_error(failed, "v1", "draft_incomplete")
+    fresh = Subject(partner_central("opportunity", "O2"), Action.PIPELINE_UPDATE)
+    validated(store, fresh, boond("opportunity", 3))
+
+    assert {proposal.subject for proposal in module.to_request(store)} == {PIPELINE, fresh}
+
+
+def test_an_expired_proposal_is_asked_again_with_a_new_confirmation(
+    store: MappingStore, queue: BoondReviewQueue, boond_api: FakeBoond
+) -> None:
+    first, _ = ask(store, queue, write_requested())
+    sync(store, queue, at=ASKED + module.CONFIRMATION_TTL)
+    (expired,) = module.to_request(store)
+
+    second, client = ask(store, queue, write_requested("tooluse_2"), proposal=expired)
+
+    assert second is not None and second != first
+    assert boond_api.flags_on(first) == set()
+    assert boond_api.flags_on(second) == {6}
+    assert len(client.sent()) == 1
+    proposal = store.get(PIPELINE)
+    assert proposal is not None
+    assert (proposal.state, proposal.error_code) == (State.CONFIRMING, None)
+
+
 @pytest.mark.parametrize(
     ("answer", "code"),
     [
