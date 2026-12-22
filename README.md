@@ -30,6 +30,47 @@ Claude.
   Boond and Partner Central, and its only write is a proposal posted in Boond
   for a salesperson to validate.
 
+## How it works
+
+```mermaid
+flowchart LR
+    agent["Example agent<br/>(Claude loop)"]
+    claude["Claude Opus 5.5<br/>on Amazon Bedrock"]
+    gateway["AgentCore Gateway"]
+    mcp["BoondManager<br/>MCP server"]
+    boondapp[("BoondManager")]
+    table[("DynamoDB<br/>links and proposals")]
+    selling["Partner Central<br/>Selling API"]
+    pcagent["AWS Partner Central agent<br/>(Partner Central MCP server)"]
+    sales(["Salespeople"])
+    agent --> claude
+    agent -- "SigV4" --> gateway --> mcp --> boondapp
+    agent --> table
+    agent -- "reads" --> selling
+    agent -- "writes, after both validations" --> pcagent
+    sales -- "validate or refuse in Boond" --> boondapp
+```
+
+The agent reads Boond and Partner Central, and its only write of its own is a
+proposal posted in Boond. Nothing reaches ACE before a salesperson has said yes
+twice:
+
+```mermaid
+flowchart TD
+    trigger["Run: nightly sync, weekly digest,<br/>Partner Central event or a question"] --> read["Claude reads Boond and Partner Central"]
+    read --> note["Proposal posted in Boond<br/>flag: ACE à valider"]
+    note -- "salesperson: ACE validé" --> prepare["Next run: the AWS Partner Central agent<br/>prepares the exact write"]
+    note -- "salesperson: ACE refusé + reason" --> closed["Proposal closed, reason kept"]
+    prepare --> confirm["Write shown in Boond<br/>flag: ACE à confirmer"]
+    confirm -- "salesperson: ACE confirmé" --> write["Written to ACE<br/>(new opportunity, submission to AWS, pipeline fix)"]
+    confirm -- "salesperson: ACE refusé" --> closed
+    write --> report["Result reported in Boond"]
+```
+
+A new Partner Central lead takes the first validation only: once validated, it is
+created in Boond. A confirmation left unanswered for 47 hours expires, and the agent asks
+again in a new note.
+
 ## Package layout
 
 | Module | Role |
@@ -81,10 +122,66 @@ states left out are not compared. Any object with `region`, `catalog`,
 describes how to reach Partner Central (`PartnerCentralAccess`); leave the
 role at `None` when the agent runs in the account linked to Partner Central.
 
+## Run the example agent
+
+`examples/run_agent.py` runs the example agent once from your machine. It is dry
+by default: Claude reads Boond and Partner Central and reports what it would
+propose, and nothing is written. Start with the `Sandbox` catalog.
+
+**AWS resources**, besides the DynamoDB table above:
+
+- an Amazon Bedrock AgentCore Gateway whose target is the BoondManager MCP
+  server, with IAM (SigV4) inbound authorization;
+- access to Claude Opus 5.5 and Claude Opus 5 (fallback on refusal) on Amazon
+  Bedrock.
+
+**Permissions** of the identity that runs the agent:
+
+- `bedrock-mantle:CreateInference` on `anthropic.claude-opus-5-5` and
+  `anthropic.claude-opus-5`;
+- `bedrock-agentcore:InvokeGateway` on the Gateway;
+- `dynamodb:GetItem`, `Query`, `PutItem` and `UpdateItem` on the table and its
+  indexes;
+- in the account linked to Partner Central, directly or through a role to
+  assume: the policy in [docs/partner-central-policy.json](docs/partner-central-policy.json),
+  limited to one catalog. Set the catalog in its conditions.
+
+**Configuration**, in environment variables:
+
+| Variable | Required | Meaning |
+|---|---|---|
+| `BOOND_GATEWAY_URL` | yes | MCP URL of the Gateway |
+| `MAPPINGS_TABLE` | yes | DynamoDB table of links and proposals |
+| `PARTNER_NAME` | yes | your company, as Claude names it |
+| `BOOND_STATES` | yes | JSON map of Boond opportunity states to ACE stages, e.g. `{"28": "Qualified"}` |
+| `PARTNER_SOLUTION` | no | solution declared in each ACE draft |
+| `BOOND_AWS_TOOL` | no | Boond tool that marks an opportunity as involving AWS (`aws`) |
+| `BOOND_VALIDATOR_RESOURCE` | no | Boond resource that validates new leads whose company is not in Boond |
+| `PARTNER_CENTRAL_CATALOG` | no | `Sandbox` (default) or `AWS` |
+| `PARTNER_CENTRAL_ROLE_ARN`, `PARTNER_CENTRAL_EXTERNAL_ID` | no | role to assume in the account linked to Partner Central |
+| `AWS_REGION` | no | region of Bedrock, the Gateway and DynamoDB (`us-east-1`) |
+
+AWS credentials come from the usual chain (`AWS_PROFILE`, environment, SSO).
+
+```bash
+uv sync
+uv run python examples/run_agent.py synchro                # dry run
+uv run python examples/run_agent.py conversation --question "Which ACE opportunities are late?"
+uv run python examples/create_review_flags.py              # once, before the first write
+uv run python examples/run_agent.py synchro --write        # carry over decisions, post proposals
+uv run python examples/run_agent.py synthese               # weekly pipeline digest
+```
+
+Claude's answer goes to standard output, and the run's counters (proposals,
+tool calls, tokens, writes) to standard error. With `--write`, the run first
+carries over the decisions salespeople took in Boond since the last run, then
+posts Claude's new proposals. To run it every night, call it from a scheduler,
+or host the loop in Amazon Bedrock AgentCore Runtime as Silamir does.
+
 ## Installation
 
 ```bash
-uv add "boond-partner-central-connector @ git+https://github.com/silamir/boond-partner-central-connector@v0.1.0"
+uv add "boond-partner-central-connector @ git+https://github.com/silamir/boond-partner-central-connector@v0.2.0"
 ```
 
 ## Development

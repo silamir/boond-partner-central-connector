@@ -41,7 +41,7 @@ module-name = "boond_partner_central"
 
 [tool.mypy]
 strict = true
-files = ["src", "tests"]
+files = ["src", "tests", "examples"]
 mypy_path = ["src", "tests", "tests/agent"]
 explicit_package_bases = true
 
