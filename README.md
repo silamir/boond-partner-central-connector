@@ -67,6 +67,8 @@ flowchart TD
     write --> report["Result reported in Boond"]
 ```
 
+Both diagrams are also exported as PNG in [docs/diagrams](docs/diagrams).
+
 A new Partner Central lead takes the first validation only: once validated, it is
 created in Boond. A confirmation left unanswered for 47 hours expires, and the agent asks
 again in a new note.
