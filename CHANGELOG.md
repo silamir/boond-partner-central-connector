@@ -16,6 +16,41 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+## [0.2.0](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.2.0) - 2026-12-22
+
+### Ajouté
+
+- Correction de pipeline : une correction validée dans Boond (`pipeline_update`)
+  est écrite dans ACE (`pipeline_write.request_pipeline_writes`). L'agent relit
+  Boond et ACE et prend la correction dans Boond : rien n'est écrit si ACE est
+  déjà à jour, la correction attend si AWS revoit l'opportunité, et un passage
+  en « Closed Lost » ou une date de clôture passée ne sont pas demandés (une
+  note dans Boond dit pourquoi). Sinon la mise à jour est demandée à l'agent
+  Partner Central, puis confirmée dans Boond (validation n° 2), qui montre ce
+  qu'elle change dans ACE.
+- `request_confirmation(..., accept=...)` : une écriture préparée que le
+  contrôle refuse est refusée aussitôt dans Partner Central, sans rien poser à
+  confirmer (`write_not_as_asked`). Une correction de pipeline n'accepte
+  qu'une mise à jour de son opportunité qui écrit une partie de la correction,
+  et rien d'autre.
+
+### Modifié
+
+- `request_confirmation` et `render_writes` prennent `explain`, les lignes
+  montrées avant les écritures, au lieu de `expected` : passer
+  `gaps_with(expected)` pour les écarts avec un brouillon validé.
+- `mark_written` garde le lien d'une paire déjà liée (création, auteur, score)
+  au lieu de l'écraser.
+- Le texte de l'action « ACE à confirmer » dit que la demande est refaite
+  après 47 heures sans réponse.
+
+### Corrigé
+
+- Une confirmation (validation n° 2) restée sans réponse 47 heures, ou
+  confirmée trop tard pour être transmise, est redemandée à Partner Central
+  dans une nouvelle action « ACE à confirmer » (`confirmation.to_request`), au
+  lieu de rester en erreur.
+
 ## [0.1.1](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.1.1) - 2026-12-21
 
 ### Corrigé
