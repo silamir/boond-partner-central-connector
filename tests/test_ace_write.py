@@ -306,8 +306,9 @@ def test_the_ace_opportunity_is_reported_on_the_boond_opportunity(
     assert how in text and f"Statut de revue AWS : {review}." in text
 
 
-def test_only_ace_opportunities_are_reported(store: MappingStore, boond_api: FakeBoond) -> None:
-    proposal = validated(store, Subject(ACE, Action.PIPELINE_UPDATE), target=OPPORTUNITY)
+def test_only_ace_writes_are_reported(store: MappingStore, boond_api: FakeBoond) -> None:
+    company = boond("company", 7540)
+    proposal = validated(store, Subject(company, Action.ACCOUNT_MAPPING), target=ACE)
     report = report_in_boond(BoondReviewQueue(boond_api), FakeAceReader(), "Sandbox", None)  # type: ignore[arg-type]
     run(report(proposal, OPPORTUNITY))
     assert boond_api.actions == {}

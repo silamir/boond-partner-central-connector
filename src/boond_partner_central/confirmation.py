@@ -16,7 +16,7 @@ it, so the write is requested again (``to_request``), with a new confirmation in
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
@@ -51,8 +51,18 @@ EXPIRED: Final = "confirmation_expired"
 
 REFUSAL = "Écriture refusée par le commercial dans Boond (validation n° 2)."
 
+NOT_AS_ASKED: Final = "write_not_as_asked"
+"""Error of a request whose prepared writes are not the ones asked (``Accept``)."""
+NOT_AS_ASKED_REFUSAL: Final = "Écriture refusée d'office : ce n'est pas l'écriture demandée."
+
 TargetOf = Callable[[Proposal, Reply], Ref | None]
 """Written object, from the proposal and the final reply of Partner Central."""
+
+Explain = Callable[[Any], list[str]]
+"""Lines shown before the writes, from the fields of the first one (gaps, changes)."""
+
+Accept = Callable[[list[PendingWrite]], bool]
+"""Whether the writes Partner Central prepared are the ones asked; if not, they are refused."""
 
 AfterWrite = Callable[[Proposal, Ref], Awaitable[None]]
 """What follows a write recorded in the table, for example reporting it in Boond."""
@@ -67,30 +77,35 @@ own confirmation in Boond. Only one next step per proposal.
 LINK_ONLY = frozenset({Action.OPPORTUNITY_TO_ACE})
 """Actions for which a validated match writes nothing to Partner Central."""
 
+ALREADY_DONE = frozenset({Action.PIPELINE_UPDATE})
+"""Actions whose validated change may already be in Partner Central when it is written."""
+
 
 def known_target(proposal: Proposal, reply: Reply) -> Ref | None:
     """Target already known from the proposal (update of an existing object)."""
     return proposal.target
 
 
-def render_writes(
-    writes: list[PendingWrite], expected: Mapping[str, Any] | None = None
-) -> list[str]:
+def render_writes(writes: list[PendingWrite], explain: Explain | None = None) -> list[str]:
     """Pending writes, field by field, for the salesperson.
 
-    ``expected`` is the draft validated at the first validation: its gaps with the first
-    write prepared by Partner Central are shown first.
+    ``explain`` gives lines to show first, from the first write prepared by Partner Central:
+    its gaps with the draft validated at the first validation (``gaps_with``), or the
+    changes an update makes.
     """
     first = writes[0] if writes else None
-    lines = (
-        draft_gaps(dict(expected), unwrap_payload(first.parameters)) if expected and first else []
-    )
+    lines = explain(unwrap_payload(first.parameters)) if explain and first else []
     for write in writes:
         lines += [
             f"Écriture Partner Central : {write.tool}",
             *field_lines(unwrap_payload(write.parameters)),
         ]
     return lines
+
+
+def gaps_with(expected: Mapping[str, Any]) -> Explain:
+    """Gaps of the prepared write with the validated draft ``expected``."""
+    return lambda written: draft_gaps(dict(expected), written)
 
 
 def _now() -> datetime:
@@ -115,13 +130,16 @@ async def request_confirmation(
     relay: Relay,
     proposal: Proposal,
     instruction: str,
-    expected: Mapping[str, Any] | None = None,
+    explain: Explain | None = None,
+    accept: Accept = lambda writes: True,
 ) -> Ref | None:
     """Request the write of ``proposal`` from Partner Central and post its confirmation in Boond.
 
-    ``expected`` is the validated draft, to show its gaps with what Partner Central is going
-    to write. Return the Boond confirmation action, or ``None`` if the request fails: the
-    proposal then goes into error, with a short code.
+    ``explain`` gives the lines shown before the writes (``render_writes``), for example the
+    gaps with the validated draft. Writes that ``accept`` turns down are refused at once in
+    Partner Central: nothing is posted in Boond (``NOT_AS_ASKED``). Return the Boond
+    confirmation action, or ``None`` if the request fails: the proposal then goes into
+    error, with a short code.
     """
     if proposal.state not in (State.VALIDATED, State.ERROR):
         raise ValueError(f"{proposal.subject.describe(proposal.version)} : pas validée")
@@ -131,11 +149,26 @@ async def request_confirmation(
         code = "pc_error" if reply.status is Status.ERROR else "no_write_requested"
         await asyncio.to_thread(relay.store.mark_error, subject, version, code)
         return None
+    if not accept(reply.pending):
+        session = relay.partner_central.resume(reply.session_id)
+        ids = [write.tool_use_id for write in reply.pending]
+        await _refuse(session, ids, NOT_AS_ASKED_REFUSAL)
+        await asyncio.to_thread(relay.store.mark_error, subject, version, NOT_AS_ASKED)
+        return None
     try:
-        return await _post(relay, proposal, reply, expected)
+        return await _post(relay, proposal, reply, explain=explain)
     except (ReviewError, ValueError):
         await asyncio.to_thread(relay.store.mark_error, subject, version, "confirmation_not_posted")
         return None
+
+
+async def _refuse(session: PartnerCentralAgent, tool_use_ids: Iterable[str], message: str) -> None:
+    """Refuse pending writes; a refusal holds even if the Partner Central session is gone."""
+    for tool_use_id in tool_use_ids:
+        try:
+            await session.answer(tool_use_id, Decision.REJECT, message)
+        except (PartnerCentralAgentError, MCPError):
+            return
 
 
 def to_request(store: MappingStore) -> list[Proposal]:
@@ -158,10 +191,25 @@ async def link_without_write(relay: Relay, proposal: Proposal, found: Ref | None
     example an opportunity that carries the Boond ID): the second validation only covers a
     write to Partner Central, and there is none here.
     """
-    target = proposal.target or found
-    if proposal.state not in (State.VALIDATED, State.ERROR) or target is None:
-        return False
     if proposal.subject.action not in LINK_ONLY:
+        return False
+    return await _close(relay, proposal, proposal.target or found)
+
+
+async def nothing_to_write(relay: Relay, proposal: Proposal) -> bool:
+    """Validated change that Partner Central already carries: closed without a write.
+
+    Only for a validated proposal (``ALREADY_DONE``), or one whose confirmation expired, that
+    points to its Partner Central object: for example a pipeline fix whose gap is gone. As
+    for a match, the second validation only covers a write, and there is none here.
+    """
+    if proposal.subject.action not in ALREADY_DONE:
+        return False
+    return await _close(relay, proposal, proposal.target)
+
+
+async def _close(relay: Relay, proposal: Proposal, target: Ref | None) -> bool:
+    if proposal.state not in (State.VALIDATED, State.ERROR) or target is None:
         return False
     await asyncio.to_thread(relay.store.mark_written, proposal.subject, proposal.version, target)
     await _after_write(relay, proposal, target)
@@ -183,15 +231,15 @@ async def _post(
     relay: Relay,
     proposal: Proposal,
     reply: Reply,
-    expected: Mapping[str, Any] | None = None,
     created: Ref | None = None,
+    explain: Explain | None = None,
 ) -> Ref:
     """Post in Boond the pending writes of ``reply`` and record their confirmation."""
     subject, version = proposal.subject, proposal.version
     draft = Draft(subject, version, "confirmation", proposal.target)
     anchor = await relay.queue.anchor_for(draft, relay.validator)
     action = await relay.queue.post_confirmation(
-        subject, version, anchor, render_writes(reply.pending, expected)
+        subject, version, anchor, render_writes(reply.pending, explain=explain)
     )
     confirmation = Confirmation(
         action=action,
@@ -240,7 +288,7 @@ class _Sync:
         self.closing.append(confirmation.action)
         session = self.relay.partner_central.resume(confirmation.session_id)
         if verdict is Verdict.REFUSED:
-            await self._reject(session, confirmation)
+            await _refuse(session, confirmation.tool_use_ids, REFUSAL)
             self.done.refused.append(described)
             if confirmation.created is not None:
                 # The refused step follows a completed creation: the link stays valid.
@@ -320,14 +368,6 @@ class _Sync:
         for tool_use_id in others:
             reply = await session.answer(tool_use_id, Decision.APPROVE)
         return reply
-
-    async def _reject(self, session: PartnerCentralAgent, confirmation: Confirmation) -> None:
-        # The refusal holds in the table even if the Partner Central session has expired.
-        for tool_use_id in confirmation.tool_use_ids:
-            try:
-                await session.answer(tool_use_id, Decision.REJECT, REFUSAL)
-            except (PartnerCentralAgentError, MCPError):
-                return
 
     async def _fail(
         self, proposal: Proposal, confirmation: Confirmation, code: str, bucket: list[str]

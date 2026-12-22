@@ -338,6 +338,30 @@ def test_only_a_validated_proposal_awaits_confirmation(store: MappingStore) -> N
         store.await_confirmation(TO_ACE, "v1", confirmation())
 
 
+def test_a_written_fix_keeps_the_link_of_its_pair(store: MappingStore) -> None:
+    store.propose(TO_ACE, "v1", score=0.95, target=ACE)
+    store.validate(TO_ACE, "v1", "boond:action:50")
+    store.mark_written(TO_ACE, "v1", ACE)
+    (before,) = store.links_of(OPPORTUNITY)
+
+    fix = Subject(OPPORTUNITY, Action.PIPELINE_UPDATE)
+    store.propose(fix, "v1", target=ACE)
+    store.validate(fix, "v1", "boond:action:51")
+    store.mark_written(fix, "v1", ACE)
+
+    assert store.links_of(OPPORTUNITY) == [before]
+    assert before.score == 0.95
+
+
+def test_a_written_fix_creates_a_missing_link(store: MappingStore) -> None:
+    fix = Subject(OPPORTUNITY, Action.PIPELINE_UPDATE)
+    store.propose(fix, "v1", target=ACE)
+    store.validate(fix, "v1", "boond:action:51")
+    store.mark_written(fix, "v1", ACE)
+    (link,) = store.links_of(OPPORTUNITY)
+    assert link.partner_central == ACE and link.score is None
+
+
 def test_a_pipeline_update_awaiting_confirmation_is_not_replaced(store: MappingStore) -> None:
     update = Subject(ACE, Action.PIPELINE_UPDATE)
     store.propose(update, "v1", target=OPPORTUNITY)

@@ -46,6 +46,7 @@ from boond_partner_central.confirmation import (
     FollowUp,
     Relay,
     TargetOf,
+    gaps_with,
     known_target,
     link_without_write,
     request_confirmation,
@@ -59,6 +60,7 @@ from boond_partner_central.mappings import (
     partner_central,
 )
 from boond_partner_central.partner_central_reader import PartnerCentralReader
+from boond_partner_central.pipeline_write import report_lines, sides
 from boond_partner_central.review_queue import BoondReviewQueue, Draft
 
 INSTRUCTION: Final = (
@@ -146,9 +148,15 @@ def follow_ups(reader: PartnerCentralReader, catalog: str) -> FollowUp:
 def report_in_boond(
     queue: BoondReviewQueue, reader: PartnerCentralReader, catalog: str, validator: Ref | None
 ) -> AfterWrite:
-    """Add a note on the Boond opportunity: linked ACE opportunity and AWS review status."""
+    """Add a note on the Boond opportunity: linked ACE opportunity and AWS review status.
+
+    For a pipeline fix, the note gives the stage and target close date now in ACE.
+    """
 
     async def report(proposal: Proposal, target: Ref) -> None:
+        if proposal.subject.action is Action.PIPELINE_UPDATE:
+            await report_fix(proposal)
+            return
         if proposal.subject.action is not Action.OPPORTUNITY_TO_ACE:
             return
         try:
@@ -172,6 +180,16 @@ def report_in_boond(
         draft = Draft(proposal.subject, proposal.version, "report", target)
         anchor = await queue.anchor_for(draft, validator)
         await queue.post_report(anchor, lines)
+
+    async def report_fix(proposal: Proposal) -> None:
+        _, ace = sides(proposal)
+        try:
+            opportunity = await asyncio.to_thread(reader.get_opportunity, ace.id)
+        except (ClientError, BotoCoreError):
+            opportunity = None
+        draft = Draft(proposal.subject, proposal.version, "report", proposal.target)
+        anchor = await queue.anchor_for(draft, validator)
+        await queue.post_report(anchor, report_lines(ace.id, opportunity))
 
     return report
 
@@ -228,7 +246,7 @@ class _Writer:
             self.done.failed.append(described)
             return
         action = await request_confirmation(
-            self.relay, proposal, instruction(draft), expected_fields(draft)
+            self.relay, proposal, instruction(draft), gaps_with(expected_fields(draft))
         )
         (self.done.requested if action else self.done.failed).append(described)
 

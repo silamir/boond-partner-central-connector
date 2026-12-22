@@ -548,8 +548,6 @@ class MappingStore:
         boond_ref, pc_ref = (source, target) if source.system is System.BOOND else (target, source)
         now = self._clock()
         link: dict[str, Any] = {
-            PARTITION_KEY: boond_ref.key,
-            SORT_KEY: pc_ref.key,
             "created_at": now,
             "created_by": AGENT,
             "action": subject.action.value,
@@ -583,9 +581,15 @@ class MappingStore:
                         }
                     },
                     {
-                        "Put": {
+                        # A pair already linked keeps its link: creation, author and score
+                        # (a pipeline fix writes to a linked pair).
+                        "Update": {
                             "TableName": self._table.name,
-                            "Item": link,
+                            "Key": {PARTITION_KEY: boond_ref.key, SORT_KEY: pc_ref.key},
+                            "UpdateExpression": "SET "
+                            + ", ".join(f"#{n} = if_not_exists(#{n}, :{n})" for n in link),
+                            "ExpressionAttributeNames": {f"#{n}": n for n in link},
+                            "ExpressionAttributeValues": {f":{n}": v for n, v in link.items()},
                         }
                     },
                 ]
