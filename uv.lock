@@ -138,7 +138,7 @@ wheels = [
 
 [[package]]
 name = "boond-partner-central-connector"
-version = "0.1.1"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "anthropic", extra = ["bedrock", "mcp"] },

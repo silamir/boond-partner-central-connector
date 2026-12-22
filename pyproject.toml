@@ -1,6 +1,6 @@
 [project]
 name = "boond-partner-central-connector"
-version = "0.1.1"
+version = "0.2.0"
 description = "Bridge between BoondManager and AWS Partner Central, with an example Claude agent"
 readme = "README.md"
 requires-python = ">=3.13"
