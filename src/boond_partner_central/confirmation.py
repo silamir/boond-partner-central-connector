@@ -10,15 +10,16 @@ state).
 The salesperson replaces this flag with "ACE confirmé", or with "ACE refusé" and the reason.
 On the next run, ``sync_confirmations`` resumes the Partner Central session and answers it:
 the write is approved only after "ACE confirmé". A Partner Central session lasts 48 hours:
-without an answer before ``CONFIRMATION_TTL``, the request is closed in error
-(``confirmation_expired``) and the write has to be requested again.
+a confirmation still unanswered at ``CONFIRMATION_TTL``, or answered too late to be passed
+on, is closed in error (``EXPIRED``). The salesperson validated the write and did not refuse
+it, so the write is requested again (``to_request``), with a new confirmation in Boond.
 """
 
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Final
 
 from mcp.shared.exceptions import MCPError
 
@@ -44,6 +45,9 @@ from boond_partner_central.review_queue import BoondReviewQueue, Draft, ReviewEr
 
 CONFIRMATION_TTL = timedelta(hours=47)
 """Time allowed for a confirmation, under the 48 hours of a Partner Central session."""
+
+EXPIRED: Final = "confirmation_expired"
+"""Error of a confirmation not passed on to Partner Central in time: requested again."""
 
 REFUSAL = "Écriture refusée par le commercial dans Boond (validation n° 2)."
 
@@ -134,16 +138,28 @@ async def request_confirmation(
         return None
 
 
+def to_request(store: MappingStore) -> list[Proposal]:
+    """Proposals whose write is to be requested from Partner Central, oldest first.
+
+    The validated ones, and those whose confirmation expired (``EXPIRED``): the write is
+    requested again. Other errors (incomplete draft, write refused by Partner Central) are
+    not retried.
+    """
+    validated = list(store.in_state(State.VALIDATED))
+    expired = [p for p in store.in_state(State.ERROR) if p.error_code == EXPIRED]
+    return sorted([*validated, *expired], key=lambda proposal: proposal.updated_at)
+
+
 async def link_without_write(relay: Relay, proposal: Proposal, found: Ref | None = None) -> bool:
     """Validated match: nothing to write to Partner Central, the link is recorded.
 
-    Only for a validated proposal (``LINK_ONLY``) that already points to its ACE object, or
-    whose object already exists in ACE (``found``, for example an opportunity that carries
-    the Boond ID): the second validation only covers a write to Partner Central, and there is
-    none here.
+    Only for a validated proposal (``LINK_ONLY``), or one whose confirmation expired, that
+    already points to its ACE object, or whose object already exists in ACE (``found``, for
+    example an opportunity that carries the Boond ID): the second validation only covers a
+    write to Partner Central, and there is none here.
     """
     target = proposal.target or found
-    if proposal.state is not State.VALIDATED or target is None:
+    if proposal.state not in (State.VALIDATED, State.ERROR) or target is None:
         return False
     if proposal.subject.action not in LINK_ONLY:
         return False
@@ -213,11 +229,13 @@ class _Sync:
         self, proposal: Proposal, confirmation: Confirmation, verdict: Verdict
     ) -> None:
         described = proposal.subject.describe(proposal.version)
-        if verdict is Verdict.PENDING:
-            if self.now - datetime.fromisoformat(confirmation.requested_at) < CONFIRMATION_TTL:
-                self.done.pending += 1
-                return
-            await self._fail(proposal, confirmation, "confirmation_expired", self.done.expired)
+        late = self.now - datetime.fromisoformat(confirmation.requested_at) >= CONFIRMATION_TTL
+        if verdict is Verdict.PENDING and not late:
+            self.done.pending += 1
+            return
+        if verdict is not Verdict.REFUSED and late:
+            # Unanswered, or confirmed too late: the Partner Central session is over.
+            await self._fail(proposal, confirmation, EXPIRED, self.done.expired)
             return
         self.closing.append(confirmation.action)
         session = self.relay.partner_central.resume(confirmation.session_id)

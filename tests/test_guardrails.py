@@ -22,7 +22,13 @@ from botocore import xform_name
 from pc_fakes import WRITTEN, agent_over, approvals, write_requested
 
 import boond_partner_central
-from boond_partner_central.confirmation import Relay, request_confirmation, sync_confirmations
+from boond_partner_central.confirmation import (
+    CONFIRMATION_TTL,
+    Relay,
+    request_confirmation,
+    sync_confirmations,
+    to_request,
+)
 from boond_partner_central.mappings import (
     Action,
     Confirmation,
@@ -112,7 +118,7 @@ def proposal_in(store: MappingStore, state: State) -> Any:
     store.propose(PIPELINE, "v1", target=OPPORTUNITY)
     if state is State.REFUSED:
         store.refuse(PIPELINE, "v1", "boond:action:50")
-    if state in (State.CONFIRMING, State.WRITTEN):
+    if state in (State.VALIDATED, State.CONFIRMING, State.WRITTEN):
         store.validate(PIPELINE, "v1", "boond:action:50")
     if state is State.CONFIRMING:
         waiting = Confirmation(boond("action", 60), SESSION, ("tooluse_1",), ASKED.isoformat())
@@ -186,3 +192,25 @@ def test_a_write_needs_both_human_validations(
 
     relay_answers()  # nothing to replay
     assert approvals(client) == ["tooluse_1"]
+
+
+def test_a_late_confirmation_approves_nothing_and_needs_a_new_one(
+    store: MappingStore, queue: BoondReviewQueue, boond_api: FakeBoond
+) -> None:
+    pc, client = agent_over(write_requested(), write_requested("tooluse_2"))
+    now = ASKED
+    relay = Relay(store, queue, pc, None, now=lambda: now)
+    first = run(request_confirmation(relay, proposal_in(store, State.VALIDATED), INSTRUCTION))
+
+    # "ACE confirmé" set after the Partner Central session: nothing is approved.
+    boond_api.flags_on(first).symmetric_difference_update({TO_CONFIRM, CONFIRMED})
+    now = ASKED + CONFIRMATION_TTL
+    run(sync_confirmations(relay))
+    assert approvals(client) == []
+
+    # The write is requested again, and waits for a new "ACE confirmé".
+    (again,) = to_request(store)
+    second = run(request_confirmation(relay, again, INSTRUCTION))
+    run(sync_confirmations(relay))
+    assert approvals(client) == []
+    assert boond_api.flags_on(second) == {TO_CONFIRM}

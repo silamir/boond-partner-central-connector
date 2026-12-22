@@ -66,8 +66,9 @@ INSTRUCTIONS: Final = (
 CONFIRM_INSTRUCTIONS: Final = (
     f"Pour confirmer, remplacez le flag « {TO_CONFIRM_FLAG} » de cette action par "
     f"« {CONFIRMED_FLAG} » : Partner Central écrira exactement ce qui précède. Sinon, "
-    f"posez « {REFUSED_FLAG} » et écrivez le motif dans cette action. Sans réponse "
-    "sous 48 heures, la demande de Partner Central expire."
+    f"posez « {REFUSED_FLAG} » et écrivez le motif dans cette action. La demande de "
+    "Partner Central expire au bout de 47 heures : une réponse plus tardive n'est pas "
+    "transmise, et la demande est refaite dans une nouvelle action."
 )
 
 _FLAG_LINE = re.compile(r"\[flag #(\d+)\] \| ([^|\n]+)")

@@ -49,12 +49,12 @@ from boond_partner_central.confirmation import (
     known_target,
     link_without_write,
     request_confirmation,
+    to_request,
 )
 from boond_partner_central.mappings import (
     Action,
     Proposal,
     Ref,
-    State,
     TransitionRefused,
     partner_central,
 )
@@ -240,10 +240,13 @@ async def request_ace_writes(
     today: date,
     solution: str = DEFAULT_SOLUTION,
 ) -> AceWrites:
-    """Request the write to ACE of each declaration validated in Boond."""
-    validated = await asyncio.to_thread(lambda: list(relay.store.in_state(State.VALIDATED)))
+    """Request the write to ACE of each declaration validated in Boond.
+
+    A declaration whose confirmation expired is requested again (``to_request``).
+    """
+    pending = await asyncio.to_thread(to_request, relay.store)
     writer = _Writer(relay, reader, catalog, today, AceWrites(), solution)
-    for proposal in validated:
+    for proposal in pending:
         if proposal.subject.action is not Action.OPPORTUNITY_TO_ACE:
             continue
         try:
