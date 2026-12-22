@@ -183,7 +183,7 @@ class BoondReviewQueue:
     async def flags(self) -> ReviewFlags:
         """Return the flags of both validations, found by name.
 
-        ``scripts/review_flags.py`` creates them.
+        ``examples/create_review_flags.py`` creates them.
         """
         if self._flags is None:
             by_name = await self._flags_by_name()

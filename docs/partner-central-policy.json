@@ -1,0 +1,108 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "Selling",
+      "Effect": "Allow",
+      "Action": [
+        "partnercentral:GetOpportunity",
+        "partnercentral:ListOpportunities",
+        "partnercentral:SearchOpportunities",
+        "partnercentral:GetAwsOpportunitySummary",
+        "partnercentral:GetEngagement",
+        "partnercentral:ListEngagements",
+        "partnercentral:SearchEngagements",
+        "partnercentral:ListEngagementGroups",
+        "partnercentral:ListEngagementMembers",
+        "partnercentral:ListEngagementResourceAssociations",
+        "partnercentral:GetEngagementInvitation",
+        "partnercentral:ListEngagementInvitations",
+        "partnercentral:GetProspectingFromEngagementTask",
+        "partnercentral:ListProspectingFromEngagementTasks",
+        "partnercentral:ListOpportunityFromEngagementTasks",
+        "partnercentral:ListEngagementFromOpportunityTasks",
+        "partnercentral:ListEngagementByAcceptingInvitationTasks",
+        "partnercentral:GetResourceSnapshot",
+        "partnercentral:ListResourceSnapshots",
+        "partnercentral:GetResourceSnapshotJob",
+        "partnercentral:ListResourceSnapshotJobs",
+        "partnercentral:ListSolutions",
+        "partnercentral:SearchCustomerAccounts",
+        "partnercentral:GetCustomerAccountStatistics",
+        "partnercentral:CreateOpportunity",
+        "partnercentral:UpdateOpportunity",
+        "partnercentral:SubmitOpportunity",
+        "partnercentral:AssociateOpportunity",
+        "partnercentral:DisassociateOpportunity",
+        "partnercentral:CreateEngagement",
+        "partnercentral:CreateEngagementContext",
+        "partnercentral:UpdateEngagementContext",
+        "partnercentral:StartProspectingFromEngagementTask",
+        "partnercentral:StartOpportunityFromEngagementTask",
+        "partnercentral:StartEngagementFromOpportunityTask",
+        "partnercentral:CreateResourceSnapshot",
+        "partnercentral:CreateResourceSnapshotJob",
+        "partnercentral:StartResourceSnapshotJob",
+        "partnercentral:CreateEngagementInvitation",
+        "partnercentral:StartEngagementByAcceptingInvitationTask",
+        "partnercentral:AcceptEngagementInvitation",
+        "partnercentral:RejectEngagementInvitation"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "partnercentral:Catalog": "Sandbox"
+        }
+      }
+    },
+    {
+      "Sid": "CustomerAccounts",
+      "Effect": "Allow",
+      "Action": [
+        "partnercentral:GetCustomerAccount",
+        "partnercentral:CreateCustomerAccount",
+        "partnercentral:UpdateCustomerAccount"
+      ],
+      "Resource": "arn:aws:partnercentral:*:*:catalog/Sandbox/customer-account/*",
+      "Condition": {
+        "StringEquals": {
+          "partnercentral:Catalog": "Sandbox"
+        }
+      }
+    },
+    {
+      "Sid": "BenefitsRead",
+      "Effect": "Allow",
+      "Action": [
+        "partnercentral:ListBenefits",
+        "partnercentral:GetBenefit",
+        "partnercentral:ListBenefitApplications",
+        "partnercentral:GetBenefitApplication",
+        "partnercentral:ListBenefitAllocations",
+        "partnercentral:GetBenefitAllocation"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "partnercentral:Catalog": "Sandbox"
+        }
+      }
+    },
+    {
+      "Sid": "PartnerCentralAgentMcp",
+      "Effect": "Allow",
+      "Action": [
+        "partnercentral:UseSession"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "partnercentral:Catalog": "Sandbox"
+        },
+        "Bool": {
+          "aws:IsMcpServiceAction": "true"
+        }
+      }
+    }
+  ]
+}
