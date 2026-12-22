@@ -24,7 +24,8 @@ Claude.
 - **Bring Partner Central leads into Boond** without duplicates.
 - **Watch pipeline hygiene**: stage and date gaps between Boond and ACE,
   dormant opportunities, and an account map with each account's next co-sell
-  action.
+  action. A fix validated in Boond is written to ACE after the same two
+  validations.
 - **Example agent**: Claude on Amazon Bedrock drives these tools. It reads
   Boond and Partner Central, and its only write is a proposal posted in Boond
   for a salesperson to validate.
@@ -38,7 +39,8 @@ Claude.
 | `boond_records`, `boond_companies`, `matching` | Boond reads through MCP, and scoring of Boond records against Partner Central |
 | `ace_candidates`, `ace_draft`, `ace_write` | Boond opportunities to declare, ACE drafts, ACE writes after both validations |
 | `leads`, `lead_boond` | Partner Central leads, and their creation in Boond once validated |
-| `hygiene`, `account_map`, `account_sources`, `account_report` | Pipeline gaps, account map and its Markdown report |
+| `hygiene`, `pipeline_write` | Pipeline gaps, and the update of ACE once a fix is validated |
+| `account_map`, `account_sources`, `account_report` | Account map and its Markdown report |
 | `mappings` | DynamoDB table of links and proposals |
 | `review`, `review_queue`, `confirmation` | First validation (Boond flags) and second validation (Partner Central approval relayed through Boond) |
 | `journal` | JSON run log, without client data |

@@ -47,6 +47,7 @@ from boond_partner_central import journal
 
 if TYPE_CHECKING:
     from types_boto3_dynamodb.service_resource import Table
+    from types_boto3_dynamodb.type_defs import TransactWriteItemTypeDef
 
 PARTITION_KEY = "pk"
 SORT_KEY = "sk"
@@ -582,12 +583,7 @@ class MappingStore:
                             },
                         }
                     },
-                    {
-                        "Put": {
-                            "TableName": self._table.name,
-                            "Item": link,
-                        }
-                    },
+                    self._link_write(link, subject.action),
                 ]
             )
         except ClientError as error:
@@ -597,6 +593,27 @@ class MappingStore:
                 ) from None
             raise
         journal.record("proposal.written", **_fields(subject, version), target=target.key)
+
+    def _link_write(self, link: dict[str, Any], action: Action) -> "TransactWriteItemTypeDef":
+        """Write of the link in ``mark_written``.
+
+        A renewable action (``RENEWABLE``, a pipeline fix) acts on a pair already linked: the
+        link keeps its creation and its score.
+        """
+        if action not in RENEWABLE:
+            return {"Put": {"TableName": self._table.name, "Item": link}}
+        key = {name: link[name] for name in (PARTITION_KEY, SORT_KEY)}
+        kept = {name: value for name, value in link.items() if name not in key}
+        return {
+            "Update": {
+                "TableName": self._table.name,
+                "Key": key,
+                "UpdateExpression": "SET "
+                + ", ".join(f"#{name} = if_not_exists(#{name}, :{name})" for name in kept),
+                "ExpressionAttributeNames": {f"#{name}": name for name in kept},
+                "ExpressionAttributeValues": {f":{name}": value for name, value in kept.items()},
+            }
+        }
 
     def in_state(self, state: State) -> Iterator[Proposal]:
         """Return the proposals in ``state``, from oldest to newest."""

@@ -54,6 +54,9 @@ REFUSAL = "Écriture refusée par le commercial dans Boond (validation n° 2)."
 TargetOf = Callable[[Proposal, Reply], Ref | None]
 """Written object, from the proposal and the final reply of Partner Central."""
 
+Explain = Callable[[Any], list[str]]
+"""Lines shown before the writes, from the fields of the first one (gaps, changes)."""
+
 AfterWrite = Callable[[Proposal, Ref], Awaitable[None]]
 """What follows a write recorded in the table, for example reporting it in Boond."""
 
@@ -67,6 +70,9 @@ own confirmation in Boond. Only one next step per proposal.
 LINK_ONLY = frozenset({Action.OPPORTUNITY_TO_ACE})
 """Actions for which a validated match writes nothing to Partner Central."""
 
+ALREADY_DONE = frozenset({Action.PIPELINE_UPDATE})
+"""Actions whose validated change may already be in Partner Central when it is written."""
+
 
 def known_target(proposal: Proposal, reply: Reply) -> Ref | None:
     """Target already known from the proposal (update of an existing object)."""
@@ -74,17 +80,22 @@ def known_target(proposal: Proposal, reply: Reply) -> Ref | None:
 
 
 def render_writes(
-    writes: list[PendingWrite], expected: Mapping[str, Any] | None = None
+    writes: list[PendingWrite],
+    expected: Mapping[str, Any] | None = None,
+    explain: Explain | None = None,
 ) -> list[str]:
     """Pending writes, field by field, for the salesperson.
 
     ``expected`` is the draft validated at the first validation: its gaps with the first
-    write prepared by Partner Central are shown first.
+    write prepared by Partner Central are shown first. ``explain`` replaces them with other
+    lines, for example the changes an update makes.
     """
     first = writes[0] if writes else None
-    lines = (
-        draft_gaps(dict(expected), unwrap_payload(first.parameters)) if expected and first else []
-    )
+    lines: list[str] = []
+    if first is not None and explain is not None:
+        lines = explain(unwrap_payload(first.parameters))
+    elif first is not None and expected:
+        lines = draft_gaps(dict(expected), unwrap_payload(first.parameters))
     for write in writes:
         lines += [
             f"Écriture Partner Central : {write.tool}",
@@ -116,12 +127,14 @@ async def request_confirmation(
     proposal: Proposal,
     instruction: str,
     expected: Mapping[str, Any] | None = None,
+    explain: Explain | None = None,
 ) -> Ref | None:
     """Request the write of ``proposal`` from Partner Central and post its confirmation in Boond.
 
     ``expected`` is the validated draft, to show its gaps with what Partner Central is going
-    to write. Return the Boond confirmation action, or ``None`` if the request fails: the
-    proposal then goes into error, with a short code.
+    to write; ``explain`` gives other lines to show first (``render_writes``). Return the
+    Boond confirmation action, or ``None`` if the request fails: the proposal then goes into
+    error, with a short code.
     """
     if proposal.state not in (State.VALIDATED, State.ERROR):
         raise ValueError(f"{proposal.subject.describe(proposal.version)} : pas validée")
@@ -132,7 +145,7 @@ async def request_confirmation(
         await asyncio.to_thread(relay.store.mark_error, subject, version, code)
         return None
     try:
-        return await _post(relay, proposal, reply, expected)
+        return await _post(relay, proposal, reply, expected, explain=explain)
     except (ReviewError, ValueError):
         await asyncio.to_thread(relay.store.mark_error, subject, version, "confirmation_not_posted")
         return None
@@ -158,10 +171,25 @@ async def link_without_write(relay: Relay, proposal: Proposal, found: Ref | None
     example an opportunity that carries the Boond ID): the second validation only covers a
     write to Partner Central, and there is none here.
     """
-    target = proposal.target or found
-    if proposal.state not in (State.VALIDATED, State.ERROR) or target is None:
-        return False
     if proposal.subject.action not in LINK_ONLY:
+        return False
+    return await _close(relay, proposal, proposal.target or found)
+
+
+async def nothing_to_write(relay: Relay, proposal: Proposal) -> bool:
+    """Validated change that Partner Central already carries: closed without a write.
+
+    Only for a validated proposal (``ALREADY_DONE``), or one whose confirmation expired, that
+    points to its Partner Central object: for example a pipeline fix whose gap is gone. As
+    for a match, the second validation only covers a write, and there is none here.
+    """
+    if proposal.subject.action not in ALREADY_DONE:
+        return False
+    return await _close(relay, proposal, proposal.target)
+
+
+async def _close(relay: Relay, proposal: Proposal, target: Ref | None) -> bool:
+    if proposal.state not in (State.VALIDATED, State.ERROR) or target is None:
         return False
     await asyncio.to_thread(relay.store.mark_written, proposal.subject, proposal.version, target)
     await _after_write(relay, proposal, target)
@@ -185,13 +213,14 @@ async def _post(
     reply: Reply,
     expected: Mapping[str, Any] | None = None,
     created: Ref | None = None,
+    explain: Explain | None = None,
 ) -> Ref:
     """Post in Boond the pending writes of ``reply`` and record their confirmation."""
     subject, version = proposal.subject, proposal.version
     draft = Draft(subject, version, "confirmation", proposal.target)
     anchor = await relay.queue.anchor_for(draft, relay.validator)
     action = await relay.queue.post_confirmation(
-        subject, version, anchor, render_writes(reply.pending, expected)
+        subject, version, anchor, render_writes(reply.pending, expected, explain)
     )
     confirmation = Confirmation(
         action=action,

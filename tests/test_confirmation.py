@@ -538,6 +538,24 @@ def test_a_link_needs_a_validated_link_only_proposal(
     assert reported == []
 
 
+def test_only_a_validated_fix_closes_without_a_write(
+    store: MappingStore, queue: BoondReviewQueue
+) -> None:
+    relay, reported = reporting(store, queue)
+    assert not run(module.nothing_to_write(relay, validated(store, TO_ACE, ACE)))
+    proposed_fix = Subject(partner_central("opportunity", "O2"), Action.PIPELINE_UPDATE)
+    store.propose(proposed_fix, "v1", target=OPPORTUNITY)
+    proposed = store.get(proposed_fix)
+    assert proposed is not None
+    assert not run(module.nothing_to_write(relay, proposed))
+    assert reported == []
+
+    assert run(module.nothing_to_write(relay, validated(store)))
+    closed = store.get(PIPELINE)
+    assert closed is not None and closed.state is State.WRITTEN
+    assert len(reported) == 1
+
+
 def test_a_failed_report_keeps_the_write(store: MappingStore, queue: BoondReviewQueue) -> None:
     relay, _ = reporting(store, queue, fails=True)
     assert run(module.link_without_write(relay, validated(store, TO_ACE, ACE)))
