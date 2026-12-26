@@ -16,6 +16,11 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+### Modifié
+
+- Lecture des comptes clients par pages de 100, au lieu de 20 par défaut : cinq
+  fois moins d'appels pour la relecture complète que fait chaque synchro.
+
 ## [0.4.0](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.4.0) - 2026-12-26
 
 ### Ajouté
