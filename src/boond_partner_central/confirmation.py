@@ -391,7 +391,11 @@ async def sync_confirmations(relay: Relay, target_of: TargetOf = known_target) -
     no confirmation behind.
     """
     waiting = await asyncio.to_thread(lambda: list(relay.store.in_state(State.CONFIRMING)))
-    awaiting = [(p, p.confirmation) for p in waiting if p.confirmation is not None]
+    awaiting = [
+        (p, p.confirmation)
+        for p in waiting
+        if p.confirmation is not None and not p.confirmation.direct
+    ]
     verdicts = await relay.queue.verdicts([c.action for _, c in awaiting], confirmation=True)
     sync = _Sync(relay, target_of, relay.now())
     for proposal, confirmation in awaiting:

@@ -300,6 +300,8 @@ class FakeBoond:
         return result("\n".join([f"Total: {len(ids)} {kind}(s)", "", *lines]))
 
     def _boond_companies_search(self, arguments: dict[str, Any]) -> CallToolResult:
+        if "states" in arguments:
+            return self._companies_in_states(arguments)
         if "flags" in arguments:
             wanted = set(arguments["flags"])
             ids = [i for i, c in self.companies.items() if wanted & set(c.get("flags", []))]
@@ -313,6 +315,21 @@ class FakeBoond:
         else:
             ids = [i for i, c in self.companies.items() if keywords in normalize_name(c["name"])]
         return self._rows("company", ids, lambda i: self.companies[i]["name"])
+
+    def _companies_in_states(self, arguments: dict[str, Any]) -> CallToolResult:
+        """Projected search by state (and flag), one page: ``[#id] | name: …`` rows."""
+        states, flags = set(arguments["states"]), set(arguments.get("flags", []))
+        ids = [
+            i
+            for i, c in self.companies.items()
+            if c.get("state") in states and (not flags or flags & set(c.get("flags", [])))
+        ]
+        if not ids:
+            return result("Aucun(e) company trouvé(e).")
+        page, size = arguments["page"], arguments["pageSize"]
+        chunk = ids[(page - 1) * size : page * size]
+        lines = [f"[#{i}] | name: {self.companies[i]['name']}" for i in chunk]
+        return result("\n".join([f"Total: {len(ids)} company(s)", "", *lines]))
 
     def _boond_contacts_search(self, arguments: dict[str, Any]) -> CallToolResult:
         keywords = arguments["keywords"].lower()

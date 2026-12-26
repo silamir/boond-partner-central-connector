@@ -431,6 +431,10 @@ def mapping_tools(proposals: Proposals) -> list[BetaAsyncFunctionTool[Any]]:
         draft = _draft(action, source, source_version, summary, match)
         if draft.subject.action is Action.LEAD_TO_BOOND:
             raise ToolError("lead à écrire dans Boond : appelle propose_lead")
+        if draft.subject.action is Action.ACCOUNT_TO_PC:
+            raise ToolError(
+                "l'envoi des sociétés Boond vers Partner Central se fait par lot, sans toi"
+            )
         if draft.subject.action is Action.OPPORTUNITY_TO_ACE and draft.target is None:
             raise ToolError(
                 "déclaration d'une nouvelle opportunité dans ACE : appelle "
