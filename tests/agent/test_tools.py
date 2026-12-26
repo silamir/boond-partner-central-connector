@@ -175,6 +175,18 @@ def test_leads_are_proposed_with_propose_lead(table: "Table") -> None:
         )
 
 
+def test_companies_are_sent_to_partner_central_by_batch_only(table: "Table") -> None:
+    propose = by_name(mapping_tools(proposals_for(table, dry_run=False)))["propose"]
+    with pytest.raises(ToolError, match="par lot"):
+        call(
+            propose,
+            action="account_to_pc",
+            source=boond("company", 42).key,
+            source_version="v1",
+            summary="Déclarer la société comme compte client.",
+        )
+
+
 def test_a_decided_proposal_is_not_posted_again(table: "Table") -> None:
     boond_api = FakeBoond()
     proposals = proposals_for(table, dry_run=False, boond_api=boond_api)

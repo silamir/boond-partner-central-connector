@@ -50,6 +50,7 @@ TITLES: Final = {
     Action.OPPORTUNITY_TO_ACE: "Déclarer l'opportunité dans ACE",
     Action.ACCOUNT_MAPPING: "Rapprocher le compte de Partner Central",
     Action.PIPELINE_UPDATE: "Mettre à jour l'opportunité ACE",
+    Action.ACCOUNT_TO_PC: "Déclarer des comptes clients dans Partner Central",
 }
 MATCH_TITLES: Final = {
     Action.OPPORTUNITY_TO_ACE: "Rapprocher l'opportunité de son opportunité ACE",
@@ -264,6 +265,19 @@ class BoondReviewQueue:
         flags = await self.flags()
         text = confirmation_text(subject, version, writes)
         return await self._create(anchor, text, flags.to_confirm)
+
+    async def post_batch(self, anchor: Anchor, lines: list[str], *, confirmation: bool) -> Ref:
+        """Create the action where the salesperson decides on a whole batch.
+
+        The action is flagged "ACE à valider", or "ACE à confirmer" for the second validation.
+        ``lines`` hold the batch and the instructions.
+        """
+        if not lines or len("\n".join(lines)) > MAX_WRITES:
+            raise ValueError(f"lot vide ou de plus de {MAX_WRITES} caractères")
+        flags = await self.flags()
+        return await self._create(
+            anchor, _html(lines), flags.to_confirm if confirmation else flags.pending
+        )
 
     async def post_report(self, anchor: Anchor, lines: list[str]) -> Ref:
         """Create an information action, without a flag: there is nothing to decide."""

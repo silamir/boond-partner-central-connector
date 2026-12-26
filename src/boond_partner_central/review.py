@@ -3,13 +3,16 @@
 A proposal is recorded in the links and proposals table (``boond_partner_central.mappings``),
 then posted in Boond (``boond_partner_central.review_queue``), where a salesperson validates or
 refuses it. On the next run, ``sync_decisions`` carries these decisions back to the table:
-nothing is written to Partner Central without a ``validated`` proposal.
+nothing is written to Partner Central without a ``validated`` proposal. Several proposals may
+share one action (a batch, ``boond_partner_central.account_batches``): its decision covers them
+all.
 """
 
 import asyncio
+from collections import defaultdict
 from dataclasses import dataclass, field
 
-from boond_partner_central.mappings import MappingStore, Ref, State, TransitionRefused
+from boond_partner_central.mappings import MappingStore, Proposal, Ref, State, TransitionRefused
 from boond_partner_central.review_queue import BoondReviewQueue, Draft, Verdict
 
 
@@ -62,24 +65,28 @@ async def sync_decisions(store: MappingStore, queue: BoondReviewQueue) -> Decisi
     leaves no decision behind.
     """
     proposed = await asyncio.to_thread(lambda: list(store.in_state(State.PROPOSED)))
-    awaiting = {p.review: p for p in proposed if p.review is not None}
+    awaiting: dict[Ref, list[Proposal]] = defaultdict(list)
+    for proposal in proposed:
+        if proposal.review is not None:
+            awaiting[proposal.review].append(proposal)  # a batch shares one action
     verdicts = await queue.verdicts(awaiting)
     decisions = Decisions()
     decided: list[Ref] = []
-    for review, proposal in awaiting.items():
+    for review, proposals in awaiting.items():
         verdict = verdicts.get(review, Verdict.PENDING)
         if verdict is Verdict.PENDING:
-            decisions.pending += 1
+            decisions.pending += len(proposals)
             continue
         decide = store.validate if verdict is Verdict.VALIDATED else store.refuse
-        try:
-            await asyncio.to_thread(
-                decide, proposal.subject, proposal.version, f"boond:action:{review.id}"
-            )
-        except TransitionRefused:
-            continue
-        decided.append(review)
         done = decisions.validated if verdict is Verdict.VALIDATED else decisions.refused
-        done.append(proposal.subject.describe(proposal.version))
+        for proposal in proposals:
+            try:
+                await asyncio.to_thread(
+                    decide, proposal.subject, proposal.version, f"boond:action:{review.id}"
+                )
+            except TransitionRefused:
+                continue
+            done.append(proposal.subject.describe(proposal.version))
+        decided.append(review)
     await queue.close(decided)
     return decisions

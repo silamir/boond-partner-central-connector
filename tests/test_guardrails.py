@@ -5,6 +5,11 @@ First validation: the salesperson sets "ACE validé" on the Boond action of the 
 waits; the salesperson sets "ACE confirmé" on the Boond action that copies it
 (``boond_partner_central.confirmation``).
 
+One exception, for customer accounts (``boond_partner_central.account_push``): the AWS
+Partner Central agent cannot create them. The second validation is then given on a Boond
+action that lists exactly the accounts to create, and the connector creates them itself, with
+``CreateCustomerAccount`` only, in that module only.
+
 These tests check that each step is mandatory, that only these two gestures unlock a write,
 and that no other code can unlock it.
 """
@@ -22,6 +27,12 @@ from botocore import xform_name
 from pc_fakes import WRITTEN, agent_over, approvals, write_requested
 
 import boond_partner_central
+from boond_partner_central.account_batches import propose_batches
+from boond_partner_central.account_push import (
+    CustomerAccountWriter,
+    request_confirmations,
+    write_confirmed,
+)
 from boond_partner_central.confirmation import (
     CONFIRMATION_TTL,
     Relay,
@@ -33,6 +44,7 @@ from boond_partner_central.mappings import (
     Action,
     Confirmation,
     MappingStore,
+    Ref,
     State,
     Subject,
     boond,
@@ -40,6 +52,7 @@ from boond_partner_central.mappings import (
 )
 from boond_partner_central.review import propose_for_review, sync_decisions
 from boond_partner_central.review_queue import BoondReviewQueue, Draft
+from boond_partner_central.settings import Settings
 
 if TYPE_CHECKING:
     from types_boto3_dynamodb.service_resource import Table
@@ -75,10 +88,10 @@ def modules_using(attribute: str, *, outside: str | None = None) -> set[str]:
     [
         ("validate", {"review.py"}),  # first validation: decision read in Boond
         ("request_write", {"confirmation.py"}),  # only write request to Partner Central
-        ("await_confirmation", {"confirmation.py"}),
+        ("await_confirmation", {"confirmation.py", "account_push.py"}),
         ("APPROVE", {"confirmation.py"}),  # only approval, after "ACE confirmé"
         # Partner Central: after "ACE confirmé"; Boond (leads): after "ACE validé".
-        ("mark_written", {"confirmation.py", "lead_boond.py"}),
+        ("mark_written", {"confirmation.py", "lead_boond.py", "account_push.py"}),
     ],
 )
 def test_only_the_two_human_gestures_unlock_a_write(attribute: str, only_in: set[str]) -> None:
@@ -86,17 +99,20 @@ def test_only_the_two_human_gestures_unlock_a_write(attribute: str, only_in: set
 
 
 def test_no_code_writes_to_partner_central_directly() -> None:
-    """Outside the demo dataset, no write operation of the Selling API is called.
+    """Outside the demo dataset, no write operation of the Selling API is called, but one.
 
     All writes go through the AWS Partner Central agent (MCP), which waits for the second
-    validation. The demo dataset (``boond_partner_central/demo``) writes to ``Sandbox``.
+    validation. The only exception: ``CreateCustomerAccount``, which the agent cannot make,
+    in ``account_push`` alone, after two validations in Boond (see the test below). The demo
+    dataset (``boond_partner_central/demo``) writes to ``Sandbox``.
     """
     model = botocore.session.get_session().get_service_model("partnercentral-selling")
     reads = ("Get", "List", "Search")
     writes = {xform_name(name) for name in model.operation_names if not name.startswith(reads)}
     assert "create_opportunity" in writes and "update_opportunity" in writes
     used = {name: modules_using(name, outside="demo/") for name in sorted(writes)}
-    assert {name: modules for name, modules in used.items() if modules} == {}
+    direct = {name: modules for name, modules in used.items() if modules}
+    assert direct == {"create_customer_account": {"account_push.py"}}
 
 
 @pytest.fixture
@@ -214,3 +230,67 @@ def test_a_late_confirmation_approves_nothing_and_needs_a_new_one(
     run(sync_confirmations(relay))
     assert approvals(client) == []
     assert boond_api.flags_on(second) == {TO_CONFIRM}
+
+
+# ---- Customer accounts: second validation in Boond, then a direct write ----
+
+
+class Selling:
+    def __init__(self) -> None:
+        self.created: list[str] = []
+
+    def create_customer_account(self, **arguments: Any) -> dict[str, str]:
+        self.created.append(arguments["PartnerAccountIdentifier"])
+        return {"Id": f"cust-new-{len(self.created)}"}
+
+
+def test_a_customer_account_needs_both_human_validations(
+    store: MappingStore, queue: BoondReviewQueue, boond_api: FakeBoond
+) -> None:
+    boond_api.company(7541, name="Brisach Santé", country="France", state=1)
+    settings = Settings(partner="Exemple", boond_states={}, push_company_states=(1,))
+    selling = Selling()
+    writer = CustomerAccountWriter(selling, "Sandbox")  # type: ignore[arg-type]
+    validator = boond("resource", 1)
+
+    class Reader:
+        catalog = "Sandbox"
+
+        def list_customer_accounts(self) -> list[dict[str, Any]]:
+            return []
+
+    def push() -> None:
+        run(write_confirmed(store, queue, writer, settings, validator))
+
+    # The batch is proposed in Boond: nothing is sent.
+    run(propose_batches(store, queue, Reader(), settings, validator))  # type: ignore[arg-type]
+    (review,) = [boond("action", ident) for ident in boond_api.actions]
+    push()
+    assert selling.created == []
+
+    # First validation: the exact accounts are shown for confirmation, nothing is sent.
+    boond_api.decide(review, "ACE validé")
+    run(sync_decisions(store, queue))
+    (posted,) = run(request_confirmations(store, queue, settings, validator, "Sandbox")).posted
+    confirmation = Ref.parse(posted)
+    push()
+    assert selling.created == []
+
+    # Without "ACE confirmé" alone on the confirmation action, nothing is created.
+    flags = boond_api.flags_on(confirmation)
+    wrong_gestures: list[tuple[set[int], set[int]]] = [
+        (boond_api.flags_on(review), {CONFIRMED}),  # confirmed on the batch action
+        (flags, {VALIDATED}),  # flag of the first validation
+        (flags, {CONFIRMED, REFUSED}),  # contradictory decision
+    ]
+    for on, added in wrong_gestures:
+        on.update(added)
+        push()
+        assert selling.created == []
+
+    # Second validation: only "ACE confirmé" remains, the account is created once.
+    flags.difference_update({REFUSED, VALIDATED, TO_CONFIRM})
+    push()
+    assert selling.created == ["BOOND-CSOC7541"]
+    push()
+    assert selling.created == ["BOOND-CSOC7541"]
