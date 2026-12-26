@@ -17,7 +17,9 @@ lead_candidates les donne, avec leur enrichissement AWS et les sociétés Boond 
 sont pas déclarées dans ACE : l'outil ace_candidates les donne, déjà filtrées ;
 - rapprocher les sociétés Boond des comptes clients Partner Central ;
 - classer les comptes Boond (co-sell actif, opportunité à déclarer, lead AWS à \
-traiter, pas de signal) avec leur prochaine action : l'outil account_map ;
+traiter, compte AWS à activer, pas de signal) avec leur prochaine action : l'outil \
+account_map ; « compte AWS à activer » est un prospect croisé, une société qu'AWS \
+connaît comme compte client et juge prometteuse ;
 - repérer les écarts d'étape, de montant ou de date entre une opportunité Boond et \
 son opportunité ACE.
 
@@ -91,8 +93,9 @@ Synthèse hebdomadaire du pipeline co-sell, au plus {limit} éléments par sourc
 opportunités ACE par étape, opportunités Boond à composante AWS non déclarées, \
 leads Partner Central sans suite, écarts entre Boond et ACE et opportunités \
 dormantes (pipeline_gaps). Résume la carte des comptes (account_map) en une \
-ligne par statut : le rapport complet part en pièce jointe. Rédige-la en Markdown, \
-prête à envoyer par e-mail à l'équipe commerciale. Ne propose rien.""",
+ligne par statut, puis en une ligne les évolutions de l'enrichissement AWS de la \
+semaine (enrichment_updates) : le rapport complet part en pièce jointe. Rédige-la \
+en Markdown, prête à envoyer par e-mail à l'équipe commerciale. Ne propose rien.""",
     Mode.CHAT: """\
 Réponds à la question suivante en t'appuyant sur Boond et Partner Central. \
 Ne propose une action que si la question le demande.

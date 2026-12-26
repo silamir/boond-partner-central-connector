@@ -11,36 +11,44 @@ fixed rules (not from Claude). The first status that applies wins:
     written yet);
 3. ``lead_to_work``: a Partner Central lead is linked to it, or is most
     likely this company, and has not been rejected;
-4. ``no_signal``: an open Boond opportunity, with no AWS component.
+4. ``account_to_activate``: a cross prospect. AWS knows the company as a
+    Partner Central customer account and finds it promising (account planning,
+    an eligible program or a high solution score), with no co-sell under way;
+5. ``no_signal``: an open Boond opportunity, with no AWS component.
 
-"Most likely": a match score of at least ``matching.THRESHOLD``.
+"Most likely": a match score of at least ``matching.THRESHOLD``. A customer
+account is the company that its partner identifier names
+(``Settings.account_prefix``), otherwise the company it is linked or matched to.
 
-Scope: the companies that have an AWS signal or an open Boond opportunity
-(Boond states of the open ACE stages, per ``Settings.boond_states``). With a
-scope flag (``Settings.accounts_flag``), only the companies that carry it, for
-example the demo set of a test Boond that holds real customers. Without a
-flag, an ACE customer or a lead outside the scope is searched for in all of
-Boond.
+Scope: the companies that have an AWS signal (a customer account only if it is
+promising) or an open Boond opportunity (Boond states of the open ACE stages,
+per ``Settings.boond_states``). With a scope flag (``Settings.accounts_flag``),
+only the companies that carry it, for example the demo set of a test Boond
+that holds real customers. Without a flag, an ACE customer, a lead or a
+customer account outside the scope is searched for in all of Boond.
 
-Read: the ACE opportunities in the catalog, and the ``MAX_LEADS`` most recent
-leads.
+Read: the ACE opportunities and the customer accounts in the catalog, the
+``MAX_LEADS`` most recent leads, and the enrichment notes of the last
+``CHANGES_DAYS`` days (``boond_partner_central.enrichment_tracking``).
 """
 
 import asyncio
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime, timedelta
 from enum import StrEnum
 from functools import partial
 from typing import Any, Final
 
 from boond_partner_central.account_sources import (
+    AccountSignal,
     AceSignal,
     BoondOpportunity,
     Companies,
     LeadSignal,
     Sources,
+    account_signals,
     ace_signals,
     flag_id,
     flagged_companies,
@@ -49,14 +57,19 @@ from boond_partner_central.account_sources import (
 )
 from boond_partner_central.ace_candidates import Candidate as AceCandidate
 from boond_partner_central.ace_candidates import undeclared
+from boond_partner_central.enrichment_tracking import recent_changes
 from boond_partner_central.mappings import Ref, State
 from boond_partner_central.settings import Settings
+
+CHANGES_DAYS: Final = 7
+"""Enrichment notes of the last days shown with the map (the digest is weekly)."""
 
 
 class Status(StrEnum):
     ACTIVE_CO_SELL = "active_co_sell"
     TO_REGISTER = "to_register"
     LEAD_TO_WORK = "lead_to_work"
+    ACCOUNT_TO_ACTIVATE = "account_to_activate"
     NO_SIGNAL = "no_signal"
 
 
@@ -64,6 +77,7 @@ STATUS_LABELS: Final[Mapping[Status, str]] = {
     Status.ACTIVE_CO_SELL: "Co-sell actif",
     Status.TO_REGISTER: "Opportunité à déclarer",
     Status.LEAD_TO_WORK: "Lead AWS à traiter",
+    Status.ACCOUNT_TO_ACTIVATE: "Compte AWS à activer",
     Status.NO_SIGNAL: "Pas de signal",
 }
 
@@ -76,9 +90,20 @@ class Signals:
     to_register: list[AceCandidate] = field(default_factory=list)
     leads: list[LeadSignal] = field(default_factory=list)
     opportunities: list[BoondOpportunity] = field(default_factory=list)
+    accounts: list[AccountSignal] = field(default_factory=list)
+    """Customer accounts: they bring the company into scope only if promising."""
+
+    @property
+    def promising(self) -> list[AccountSignal]:
+        return [account for account in self.accounts if account.promising]
+
+    @property
+    def accounts_only(self) -> bool:
+        """Only customer accounts: the company comes into scope through AWS alone."""
+        return not (self.ace or self.to_register or self.leads or self.opportunities)
 
     def __bool__(self) -> bool:
-        return bool(self.ace or self.to_register or self.leads or self.opportunities)
+        return not self.accounts_only or bool(self.promising)
 
 
 @dataclass(frozen=True)
@@ -90,6 +115,9 @@ class Account:
     ace: tuple[str, ...] = ()
     boond: tuple[str, ...] = ()
     leads: tuple[str, ...] = ()
+    customer_accounts: tuple[str, ...] = ()
+    aws_reasons: tuple[str, ...] = ()
+    """Why AWS finds a customer account of the company promising."""
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -101,6 +129,29 @@ class Account:
             "ace_opportunities": list(self.ace),
             "boond_opportunities": list(self.boond),
             "leads": list(self.leads),
+            "customer_accounts": list(self.customer_accounts),
+            "aws_reasons": list(self.aws_reasons),
+        }
+
+
+@dataclass(frozen=True)
+class EnrichmentUpdate:
+    """Enrichment note posted in Boond recently: first enrichment or change."""
+
+    company: Ref
+    name: str
+    subject: str
+    """``compte client <id>`` or ``lead <id>``."""
+    on: date
+    changes: tuple[str, ...]
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "company": self.company.key,
+            "name": self.name,
+            "subject": self.subject,
+            "on": self.on.isoformat(),
+            "changes": list(self.changes),
         }
 
 
@@ -113,6 +164,8 @@ class AccountMap:
     generated_on: date
     unmapped: Mapping[str, int] = field(default_factory=dict)
     """Signals without a Boond company in scope, by kind (counts only)."""
+    enrichment_updates: tuple[EnrichmentUpdate, ...] = ()
+    """Enrichment notes of the last ``CHANGES_DAYS`` days, most recent first."""
 
     def of(self, status: Status) -> list[Account]:
         return [account for account in self.accounts if account.status is status]
@@ -125,6 +178,7 @@ class AccountMap:
             "counts": {status.value: len(self.of(status)) for status in Status},
             "unmapped": dict(self.unmapped),
             "accounts": [account.as_dict() for account in self.accounts],
+            "enrichment_updates": [update.as_dict() for update in self.enrichment_updates],
         }
 
 
@@ -172,6 +226,21 @@ def _lead_action(signals: Signals, today: date) -> str:
     return f"Reprendre le lead {first.lead.id} dans Boond"
 
 
+def _account_action(signals: Signals, today: date) -> str:
+    first = signals.promising[0]
+    why = ", ".join(first.reasons)
+    if signals.opportunities:
+        opportunity = signals.opportunities[0]
+        return (
+            f"Proposer une composante AWS dans « {opportunity.title} » "
+            f"(Boond {opportunity.ref.id}) : AWS juge le compte prometteur ({why})"
+        )
+    return (
+        f"Ouvrir une piste de co-sell : AWS juge le compte client {first.account.id} "
+        f"prometteur ({why})"
+    )
+
+
 def _no_signal_action(signals: Signals, today: date) -> str:
     first = signals.opportunities[0]
     return f"Chercher une composante AWS dans « {first.title} » (Boond {first.ref.id})"
@@ -181,6 +250,7 @@ NEXT_ACTION: Final[Mapping[Status, Callable[[Signals, date], str]]] = {
     Status.ACTIVE_CO_SELL: _active_action,
     Status.TO_REGISTER: _register_action,
     Status.LEAD_TO_WORK: _lead_action,
+    Status.ACCOUNT_TO_ACTIVATE: _account_action,
     Status.NO_SIGNAL: _no_signal_action,
 }
 
@@ -192,6 +262,8 @@ def status_of(signals: Signals) -> Status:
         return Status.TO_REGISTER
     if signals.leads:
         return Status.LEAD_TO_WORK
+    if signals.promising:
+        return Status.ACCOUNT_TO_ACTIVATE
     return Status.NO_SIGNAL
 
 
@@ -209,6 +281,8 @@ def classify(company: Ref, name: str, signals: Signals, today: date) -> Account:
         ace=tuple(dict.fromkeys(s.opportunity.id for s in signals.ace)),
         boond=tuple(boond_ids),
         leads=tuple(dict.fromkeys(s.lead.id for s in signals.leads)),
+        customer_accounts=tuple(dict.fromkeys(s.account.id for s in signals.accounts)),
+        aws_reasons=tuple(dict.fromkeys(r for s in signals.promising for r in s.reasons)),
     )
 
 
@@ -220,6 +294,7 @@ def group(
     to_register: Iterable[AceCandidate],
     ace: Iterable[AceSignal],
     leads: Iterable[LeadSignal],
+    accounts: Iterable[AccountSignal] = (),
 ) -> dict[Ref, Signals]:
     """Signals of each company, built from the Boond opportunities in scope."""
     by_company: dict[Ref, Signals] = defaultdict(Signals)
@@ -233,7 +308,9 @@ def group(
         by_company[signal.company].ace.append(signal)
     for lead in leads:
         by_company[lead.company].leads.append(lead)
-    return dict(by_company)
+    for account in accounts:
+        by_company[account.company].accounts.append(account)
+    return {company: signals for company, signals in by_company.items() if signals}
 
 
 STATUS_ORDER: Final = {status: rank for rank, status in enumerate(Status)}
@@ -261,12 +338,17 @@ async def build_account_map(sources: Sources, *, settings: Settings, today: date
     summaries = await asyncio.to_thread(reader.list_opportunities)
     ace, ace_unmapped = await ace_signals(summaries, store, companies, {o.ref: o for o in scoped})
     leads, lead_unmapped = await lead_signals(reader, store, companies)
+    customer, account_unmapped = await account_signals(
+        reader, store, companies, settings.account_prefix
+    )
     aws = [AceCandidate(o.ref, o.title) for o in scoped if o.aws]
     to_register = await asyncio.to_thread(partial(undeclared, in_progress=True), store, aws)
-    signals = group(scoped, to_register, ace, leads)
-    await companies.add(signals)
+    signals = group(scoped, to_register, ace, leads, customer)
+    await companies.add(c for c, s in signals.items() if not s.accounts_only)
+    lost = await companies.add_readable(c for c, s in signals.items() if s.accounts_only)
+    account_unmapped += sum(len(signals.pop(company).accounts) for company in lost)
     accounts = sorted(
-        (classify(c, companies.facts[c].name, s, today) for c, s in signals.items() if s),
+        (classify(c, companies.facts[c].name, s, today) for c, s in signals.items()),
         key=lambda account: (STATUS_ORDER[account.status], account.name.lower()),
     )
     return AccountMap(
@@ -277,6 +359,27 @@ async def build_account_map(sources: Sources, *, settings: Settings, today: date
         unmapped={
             "ace_opportunities": ace_unmapped,
             "leads": lead_unmapped,
+            "customer_accounts": account_unmapped,
             "boond_opportunities_without_company": sum(1 for o in found if o.company is None),
         },
+        enrichment_updates=tuple(await _updates(sources, companies, today)),
     )
+
+
+async def _updates(sources: Sources, companies: Companies, today: date) -> list[EnrichmentUpdate]:
+    """Enrichment notes of the last days about a company in scope."""
+    since = today - timedelta(days=CHANGES_DAYS)
+    found = await asyncio.to_thread(recent_changes, sources.store, since)
+    kept = [change for change in found if companies.known(change.company) is not None]
+    lost = await companies.add_readable(change.company for change in kept)
+    return [
+        EnrichmentUpdate(
+            company=change.company,
+            name=companies.facts[change.company].name,
+            subject=change.what,
+            on=datetime.fromisoformat(change.on).date(),
+            changes=change.lines,
+        )
+        for change in kept
+        if change.company not in lost
+    ]

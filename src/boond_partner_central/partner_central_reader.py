@@ -137,6 +137,32 @@ class PartnerCentralReader:
         response = self._selling.get_engagement(Catalog=self._catalog, Identifier=identifier)
         return plain(response)  # type: ignore[no-any-return]
 
+    def list_customer_accounts(
+        self, modified_since: str | None = None, limit: int | None = None
+    ) -> list[dict[str, Any]]:
+        """Customer accounts (account mapping), with their AWS enrichment.
+
+        ``modified_since`` (ISO 8601) keeps the accounts modified at or after that date, so
+        that a run reads only what changed since the previous one.
+        """
+        kwargs: dict[str, Any] = {
+            "Catalog": self._catalog,
+            "Sort": {"SortBy": "LAST_MODIFIED_DATE", "SortOrder": "ASCENDING"},
+            "PaginationConfig": _pagination(limit),
+        }
+        if modified_since:
+            since = datetime.fromisoformat(modified_since)
+            kwargs["Filter"] = {
+                "GreaterThanOrEquals": {"Key": "LAST_MODIFIED_DATE", "Value": {"DateValue": since}}
+            }
+        pages = self._selling.get_paginator("search_customer_accounts").paginate(**kwargs)
+        return _collect(pages, "CustomerAccountSummaries")
+
+    def get_customer_account(self, identifier: str) -> dict[str, Any]:
+        """A customer account: what the partner sent, its status and its AWS enrichment."""
+        response = self._selling.get_customer_account(Catalog=self._catalog, Identifier=identifier)
+        return plain(response)  # type: ignore[no-any-return]
+
     def list_benefit_applications(self, limit: int | None = None) -> list[dict[str, Any]]:
         """AWS funding and benefit applications (programs, status, stage)."""
         pages = self._benefits.get_paginator("list_benefit_applications").paginate(

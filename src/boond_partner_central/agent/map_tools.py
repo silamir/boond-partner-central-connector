@@ -60,10 +60,14 @@ def map_tools(maps: AccountMaps) -> list[BetaAsyncFunctionTool[Any]]:
         active_co_sell (opportunité ACE ouverte liée ou sûrement ce client),
         to_register (opportunité Boond « aws » ouverte non déclarée dans ACE),
         lead_to_work (lead Partner Central lié ou sûrement cette société, non refusé),
-        no_signal (opportunité Boond ouverte sans composante AWS). Périmètre : les
-        sociétés avec un signal AWS ou une opportunité ouverte ; avec un flag de
-        périmètre (scope), ses seules sociétés. unmapped compte les signaux sans société
-        Boond du périmètre. La prochaine action est calculée par des règles fixes.
+        account_to_activate (prospect croisé : compte client Partner Central qu'AWS
+        juge prometteur, aws_reasons dit pourquoi), no_signal (opportunité Boond
+        ouverte sans composante AWS). Périmètre : les sociétés avec un signal AWS
+        ou une opportunité ouverte ; avec un flag de périmètre (scope), ses seules
+        sociétés. unmapped compte les signaux sans société Boond du périmètre.
+        enrichment_updates liste les notes d'enrichissement AWS des 7 derniers jours
+        (premier enrichissement ou évolution). La prochaine action est calculée par
+        des règles fixes.
 
         Args:
             output: json pour analyser la carte ; markdown pour le rapport prêt à

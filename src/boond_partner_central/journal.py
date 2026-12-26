@@ -14,6 +14,8 @@ filtering on it follows a run from end to end. The events:
     the Boond action that carries the flag);
 - ``proposal.confirming``, ``proposal.written``, ``proposal.error``: the confirmation
     requested from Partner Central, the write and its failures;
+- ``enrichment.noted``: a dated note of AWS enrichment posted on a Boond company (first
+    enrichment or change, number of changed values);
 - ``digest.sent``, ``digest.skipped``, ``digest.failed``: the email of the Monday digest
     (SES ID and number of recipients, never the addresses or the text);
 - ``desktop.listed``, ``desktop.decided``, ``desktop.rejected``, ``desktop.failed``: the

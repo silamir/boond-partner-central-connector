@@ -2,10 +2,13 @@
 
 Reads the open Boond opportunities (projected search, all pages), the
 companies of the scope flag if there is one (``Settings.accounts_flag``), the
-open ACE opportunities and the recent leads, and attaches each one to a Boond
-company: through the table when a link exists, otherwise by matching (score of
-at least ``matching.THRESHOLD``). With a scope flag, only its companies count;
-without a flag, an ACE customer or a lead is searched for in all of Boond.
+open ACE opportunities, the recent leads and the customer accounts, and
+attaches each one to a Boond company: through the table when a link exists,
+otherwise by matching (score of at least ``matching.THRESHOLD``). A customer
+account whose partner identifier names a Boond company
+(``Settings.account_prefix``) is attached to it with no matching. With a scope
+flag, only its companies count; without a flag, an ACE customer, a lead or a
+customer account is searched for in all of Boond.
 """
 
 import asyncio
@@ -19,6 +22,7 @@ from typing import Any, Final
 from boond_partner_central.ace_candidates import aws_tool_ids
 from boond_partner_central.boond_companies import company_facts, find_companies
 from boond_partner_central.boond_records import BoondReadError, call, read_record, related
+from boond_partner_central.customer_accounts import CustomerAccount
 from boond_partner_central.hygiene import OPEN_ACE_STAGES, AceSide
 from boond_partner_central.leads import Lead, version_of
 from boond_partner_central.mappings import (
@@ -79,6 +83,18 @@ class LeadSignal:
     linked: bool
     pending: bool = False
     """Import of the lead into Boond already proposed, awaiting the salesperson."""
+
+
+@dataclass(frozen=True)
+class AccountSignal:
+    """Partner Central customer account of the company, and what AWS thinks of it."""
+
+    company: Ref
+    account: Ref
+    status: str
+    promising: bool
+    reasons: tuple[str, ...] = ()
+    """Why AWS finds it promising (``AccountEnrichment.reasons``)."""
 
 
 @dataclass(frozen=True)
@@ -171,6 +187,23 @@ class Companies:
         missing = [ref for ref in dict.fromkeys(refs) if ref not in self.facts]
         found = await asyncio.gather(*(self._read(ref) for ref in missing))
         self.facts.update(zip(missing, found, strict=True))
+
+    async def add_readable(self, refs: Iterable[Ref]) -> set[Ref]:
+        """Like ``add``, but leave out the companies Boond cannot read; return them.
+
+        A customer account may name a company deleted from Boond since.
+        """
+        missing = [ref for ref in dict.fromkeys(refs) if ref not in self.facts]
+        found = await asyncio.gather(*(self._read(ref) for ref in missing), return_exceptions=True)
+        lost = set()
+        for ref, facts in zip(missing, found, strict=True):
+            if isinstance(facts, BoondReadError):
+                lost.add(ref)
+            elif isinstance(facts, BaseException):
+                raise facts
+            else:
+                self.facts[ref] = facts
+        return lost
 
     async def _read(self, ref: Ref) -> CompanyFacts:
         async with self._limit:
@@ -290,3 +323,34 @@ async def lead_signals(
 def _refused(store: MappingStore, lead: Ref) -> bool:
     proposal = store.get(Subject(lead, Action.LEAD_TO_BOOND))
     return proposal is not None and proposal.state is State.REFUSED
+
+
+async def _account_signal(
+    account: CustomerAccount, store: MappingStore, companies: Companies, prefix: str
+) -> AccountSignal | None:
+    named = account.boond_company(prefix)
+    if named is not None:
+        company = companies.known(named)
+    else:
+        links = await asyncio.to_thread(store.links_of, account.ref)
+        known = (companies.known(link.boond) for link in links if link.boond.kind == "company")
+        company = next((ref for ref in known if ref is not None), None)
+        if company is None and not links:
+            company = await companies.match(account.facts)
+    if company is None:
+        return None
+    reasons = tuple(account.enrichment.reasons()) if account.promising else ()
+    return AccountSignal(company, account.ref, account.status, account.promising, reasons)
+
+
+async def account_signals(
+    reader: PartnerCentralReader, store: MappingStore, companies: Companies, prefix: str
+) -> tuple[list[AccountSignal], int]:
+    """Customer accounts and their company; number of those without a company in scope."""
+    summaries = await asyncio.to_thread(reader.list_customer_accounts)
+    accounts = [CustomerAccount.from_payload(summary) for summary in summaries]
+    found = await asyncio.gather(
+        *(_account_signal(account, store, companies, prefix) for account in accounts)
+    )
+    signals = [signal for signal in found if signal is not None]
+    return signals, len(found) - len(signals)

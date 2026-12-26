@@ -209,3 +209,69 @@ def test_for_stage_uses_the_partner_central_role_and_adaptive_retries(
     for client in (reader._selling, reader._benefits):
         assert cast(Any, client.meta.config).retries["mode"] == "adaptive"
         assert client.meta.region_name == "us-east-1"
+
+
+ARN_PREFIX = "arn:aws:partnercentral:us-east-1:111111111111:catalog/Sandbox/customer-account/"
+ACCOUNT_SORT = {"SortBy": "LAST_MODIFIED_DATE", "SortOrder": "ASCENDING"}
+
+
+def account_summary(ident: str) -> dict[str, Any]:
+    return {
+        "Arn": f"{ARN_PREFIX}{ident}",
+        "Id": ident,
+        "Catalog": SANDBOX,
+        "EnrichmentStatus": "ENRICHED",
+        "CreatedDate": MODIFIED,
+        "LastModifiedDate": MODIFIED,
+        "CustomerAccount": {"CompanyName": "Fictive SAS"},
+    }
+
+
+def test_list_customer_accounts_reads_every_page_oldest_change_first(
+    clients: tuple[PartnerCentralReader, Stubber, Stubber],
+) -> None:
+    reader, selling, _ = clients
+    selling.add_response(
+        "search_customer_accounts",
+        {"CustomerAccountSummaries": [account_summary("cust-acc-1")], "NextToken": "t1"},
+        {"Catalog": SANDBOX, "Sort": ACCOUNT_SORT},
+    )
+    selling.add_response(
+        "search_customer_accounts",
+        {"CustomerAccountSummaries": [account_summary("cust-acc-2")]},
+        {"Catalog": SANDBOX, "Sort": ACCOUNT_SORT, "NextToken": "t1"},
+    )
+
+    result = reader.list_customer_accounts()
+
+    assert [a["Id"] for a in result] == ["cust-acc-1", "cust-acc-2"]
+    assert result[0]["LastModifiedDate"] == "2026-12-17T09:30:00+00:00"
+
+
+def test_list_customer_accounts_keeps_the_changes_since_a_date(
+    clients: tuple[PartnerCentralReader, Stubber, Stubber],
+) -> None:
+    reader, selling, _ = clients
+    since = {"GreaterThanOrEquals": {"Key": "LAST_MODIFIED_DATE", "Value": {"DateValue": MODIFIED}}}
+    selling.add_response(
+        "search_customer_accounts",
+        {"CustomerAccountSummaries": [account_summary("cust-acc-2")]},
+        {"Catalog": SANDBOX, "Sort": ACCOUNT_SORT, "Filter": since},
+    )
+
+    result = reader.list_customer_accounts(modified_since="2026-12-17T09:30:00+00:00")
+
+    assert [a["Id"] for a in result] == ["cust-acc-2"]
+
+
+def test_get_customer_account(clients: tuple[PartnerCentralReader, Stubber, Stubber]) -> None:
+    reader, selling, _ = clients
+    selling.add_response(
+        "get_customer_account",
+        {
+            **{k: v for k, v in account_summary("cust-acc-1").items() if k != "CustomerAccount"},
+            "Account": {"CompanyName": "Fictive SAS"},
+        },
+        {"Catalog": SANDBOX, "Identifier": "cust-acc-1"},
+    )
+    assert reader.get_customer_account("cust-acc-1")["Account"] == {"CompanyName": "Fictive SAS"}

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 from boond_partner_central.ace_candidates import AWS_TOOL
 from boond_partner_central.ace_draft import DEFAULT_SOLUTION
+from boond_partner_central.customer_accounts import DEFAULT_PREFIX
 
 
 @dataclass(frozen=True)
@@ -27,3 +28,8 @@ class Settings:
     """Tool of the Boond ``setting.tool`` dictionary that marks an opportunity as involving AWS."""
     accounts_flag: str | None = None
     """If set, the account map reads only the Boond companies that carry this flag."""
+    account_prefix: str = DEFAULT_PREFIX
+    """Partner identifier of a customer account, before the Boond company ID.
+
+    An account whose identifier follows it is linked to that Boond company with no matching.
+    """

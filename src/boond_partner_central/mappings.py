@@ -314,6 +314,11 @@ class MappingStore:
         self._table = table
         self._clock = clock
 
+    @property
+    def table(self) -> "Table":
+        """The table, for what it also keeps (``enrichment_tracking``)."""
+        return self._table
+
     def propose(
         self,
         subject: Subject,
