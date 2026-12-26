@@ -303,7 +303,8 @@ async def _propose_batch(
     batch: Sequence[AccountPayload],
     validator: Ref,
     catalog: str,
-) -> list[AccountPayload]:
+) -> tuple[Ref | None, list[AccountPayload]]:
+    """Post one batch; return its Boond action and the companies it holds."""
     kept = []
     for payload in batch:
         subject = Subject(payload.company, Action.ACCOUNT_TO_PC)
@@ -317,7 +318,7 @@ async def _propose_batch(
         ):
             kept.append(payload)
     if not kept:
-        return []
+        return None, []
     action = await queue.post_batch(
         Anchor(validator), batch_lines(kept, catalog), confirmation=False
     )
@@ -327,7 +328,7 @@ async def _propose_batch(
             await asyncio.to_thread(store.attach_review, subject, payload.version, action)
         except TransitionRefused:
             continue  # another run has just posted it
-    return kept
+    return action, kept
 
 
 async def propose_batches(
@@ -357,9 +358,11 @@ async def propose_batches(
     done.skipped = len(payloads) - len(ready)
     size = settings.push_batch_size
     for start in range(0, len(ready), size):
-        kept = await _propose_batch(
+        action, kept = await _propose_batch(
             store, queue, ready[start : start + size], validator, reader.catalog
         )
+        if action is not None:
+            done.batches.append(action.key)
         done.proposed += len(kept)
     return done
 

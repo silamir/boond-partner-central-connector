@@ -26,7 +26,6 @@ filtering on it follows a run from end to end. The events:
     their address.
 
 ``run.failed``, ``proposal.error``, ``digest.failed``, ``account_map.failed``,
-``run.failed``, ``proposal.error``, ``digest.failed``, ``account_map.failed``,
 ``enrichment.failed``, ``account_push.failed`` and ``desktop.failed`` are at ``ERROR``
 level: a CloudWatch alarm counts them (in the agent runtime stack of the deployment).
 """

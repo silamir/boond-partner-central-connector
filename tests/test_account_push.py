@@ -139,6 +139,7 @@ def test_companies_unknown_to_partner_central_are_proposed_by_batch(
     done = propose(boond_api, reader, table)
 
     assert (done.proposed, done.skipped) == (3, 0)
+    assert done.batches == ["boond#action#100", "boond#action#101"]
     assert sorted(boond_api.actions) == ["100", "101"]
     first = boond_api.actions["100"]
     assert first["arguments"]["resourceId"] == "1"
