@@ -14,16 +14,17 @@ filtering on it follows a run from end to end. The events:
     the Boond action that carries the flag);
 - ``proposal.confirming``, ``proposal.written``, ``proposal.error``: the confirmation
     requested from Partner Central, the write and its failures;
-- ``enrichment.noted``: a dated note of AWS enrichment posted on a Boond company (first
-    enrichment or change, number of changed values);
+- ``enrichment.noted``, ``enrichment.failed``: a dated note of AWS enrichment posted on a
+    Boond company (first enrichment or change, number of changed values), and the runs where
+    the enrichment could not be read;
 - ``digest.sent``, ``digest.skipped``, ``digest.failed``: the email of the Monday digest
     (SES ID and number of recipients, never the addresses or the text);
 - ``desktop.listed``, ``desktop.decided``, ``desktop.rejected``, ``desktop.failed``: the
     Claude Desktop tools. A decision carries the person's Cognito ID (``user``), never
     their address.
 
-``run.failed``, ``proposal.error``, ``digest.failed``, ``account_map.failed`` and
-``desktop.failed`` are at ``ERROR`` level: a CloudWatch alarm counts them (in the agent
+``run.failed``, ``proposal.error``, ``digest.failed``, ``account_map.failed``,
+``enrichment.failed`` and ``desktop.failed`` are at ``ERROR`` level: a CloudWatch alarm counts them (in the agent
 runtime stack of the deployment).
 """
 
@@ -37,7 +38,14 @@ from typing import IO, Any, Final
 
 LOGGER_NAME: Final = "boond_partner_central.journal"
 ERROR_EVENTS: Final = frozenset(
-    {"run.failed", "proposal.error", "digest.failed", "account_map.failed", "desktop.failed"}
+    {
+        "run.failed",
+        "proposal.error",
+        "digest.failed",
+        "account_map.failed",
+        "enrichment.failed",
+        "desktop.failed",
+    }
 )
 """Events at ``ERROR`` level, counted by the alarm."""
 
