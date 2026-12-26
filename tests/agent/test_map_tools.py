@@ -28,6 +28,9 @@ class Reader:
     def list_leads(self) -> list[dict[str, Any]]:
         return []
 
+    def list_customer_accounts(self) -> list[dict[str, Any]]:
+        return []
+
 
 def call(
     boond_api: FakeBoond, table: "Table", monkeypatch: pytest.MonkeyPatch, **arguments: str

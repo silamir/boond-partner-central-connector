@@ -22,6 +22,14 @@ Claude.
   write them to ACE only after two human validations: one in Boond, then the
   approval requested by the AWS Partner Central MCP server.
 - **Bring Partner Central leads into Boond** without duplicates.
+- **Cross prospects and AWS enrichment**: read the Partner Central customer
+  accounts (account mapping) and attach each one to its Boond company, through
+  its partner identifier (`BOOND-CSOC<id>` by default). A company that AWS
+  finds promising (account planning, an eligible program, a high solution
+  score) shows in the account map as « Compte AWS à activer ». The AWS
+  enrichment of each account, and of each lead already in Boond, is posted on
+  the Boond company as a dated note, then again only when it changes. These
+  notes write nothing to Partner Central and need no validation.
 - **Watch pipeline hygiene**: stage and date gaps between Boond and ACE,
   dormant opportunities, and an account map with each account's next co-sell
   action. A fix validated in Boond is written to ACE after the same two
@@ -77,13 +85,14 @@ again in a new note.
 
 | Module | Role |
 |---|---|
-| `settings` | `Settings`: what belongs to the partner (name, Boond state to ACE stage map, solution, Boond AWS tool, account map scope) |
+| `settings` | `Settings`: what belongs to the partner (name, Boond state to ACE stage map, solution, Boond AWS tool, account map scope, customer account prefix, enrichment notes per run) |
 | `partner_central`, `partner_central_reader`, `fields` | Partner Central access (`PartnerCentralAccess`: region, catalog, optional role to assume) and paginated reads |
 | `boond_records`, `boond_companies`, `matching` | Boond reads through MCP, and scoring of Boond records against Partner Central |
 | `ace_candidates`, `ace_draft`, `ace_write` | Boond opportunities to declare, ACE drafts, ACE writes after both validations |
 | `leads`, `lead_boond` | Partner Central leads, and their creation in Boond once validated |
 | `hygiene`, `pipeline_write` | Pipeline gaps, and the update of ACE once a fix is validated |
 | `account_map`, `account_sources`, `account_report` | Account map and its Markdown report |
+| `customer_accounts`, `enrichment_tracking`, `enrichment_snapshots` | Partner Central customer accounts, their AWS enrichment noted in Boond over time, and what was last noted (in the table) |
 | `mappings` | DynamoDB table of links and proposals |
 | `review`, `review_queue`, `confirmation` | First validation (Boond flags) and second validation (Partner Central approval relayed through Boond) |
 | `journal` | JSON run log, without client data |

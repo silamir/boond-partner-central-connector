@@ -7,7 +7,7 @@ import boto3
 from markdown_it import MarkdownIt
 from moto import mock_aws
 
-from boond_partner_central.account_map import Account, AccountMap, Status
+from boond_partner_central.account_map import Account, AccountMap, EnrichmentUpdate, Status
 from boond_partner_central.account_report import CONTENT_TYPE, cell, filename, publish, render
 from boond_partner_central.mappings import boond
 
@@ -26,10 +26,16 @@ def account(name: str, status: Status, action: str, **ids: tuple[str, ...]) -> A
         ace=ids.get("ace", ()),
         boond=ids.get("boond", ()),
         leads=ids.get("leads", ()),
+        customer_accounts=ids.get("customer_accounts", ()),
     )
 
 
-def sample(*, scope_flag: str | None = "DEMO", **unmapped: int) -> AccountMap:
+def sample(
+    *,
+    scope_flag: str | None = "DEMO",
+    updates: tuple[EnrichmentUpdate, ...] = (),
+    **unmapped: int,
+) -> AccountMap:
     return AccountMap(
         accounts=(
             account(
@@ -37,11 +43,18 @@ def sample(*, scope_flag: str | None = "DEMO", **unmapped: int) -> AccountMap:
             ),
             account("Delta_Mobilités", Status.ACTIVE_CO_SELL, "Suivre O2", ace=("O2",)),
             account("Corvette <Retail>", Status.LEAD_TO_WORK, "Reprendre eng-1", leads=("eng-1",)),
+            account(
+                "Galaxie Logistique",
+                Status.ACCOUNT_TO_ACTIVATE,
+                "Ouvrir une piste de co-sell",
+                customer_accounts=("cust-acc-6",),
+            ),
         ),
         scope_flag=scope_flag,
         catalog="Sandbox",
         generated_on=TODAY,
         unmapped={"ace_opportunities": 1, "leads": 2, **unmapped},
+        enrichment_updates=updates,
     )
 
 
@@ -72,30 +85,52 @@ def test_the_report_groups_accounts_by_status() -> None:
         "## Co-sell actif (2)",
         "## Opportunité à déclarer (0)",
         "## Lead AWS à traiter (1)",
+        "## Compte AWS à activer (1)",
         "## Pas de signal (0)",
+        "## Évolutions de l'enrichissement AWS (7 derniers jours)",
         "## Signaux sans compte Boond",
     ]
     assert markdown.count("Aucun compte.") == 2
+    assert "Aucune évolution." in markdown
     assert "- 1 opportunité ACE ouverte\n" in markdown
     assert "- 2 leads Partner Central\n" in markdown
+    assert "- 0 compte client Partner Central\n" in markdown
     assert "- 0 opportunité Boond ouverte sans société\n" in markdown
 
 
 def test_each_table_keeps_its_columns_whatever_the_names() -> None:
-    summary, active, leads = tables(render(sample()))
+    summary, active, leads, cross = tables(render(sample()))
     assert summary[1:] == [
         ["Co-sell actif", "2"],
         ["Opportunité à déclarer", "0"],
         ["Lead AWS à traiter", "1"],
+        ["Compte AWS à activer", "1"],
         ["Pas de signal", "0"],
     ]
-    assert all(len(row) == 5 for row in active + leads)
-    assert active[1] == ["Brisach | Santé", "Suivre O1", "O1", "2987", "—"]
+    assert all(len(row) == 6 for row in active + leads + cross)
+    assert active[1] == ["Brisach | Santé", "Suivre O1", "O1", "2987", "—", "—"]
+    assert cross[1][-1] == "cust-acc-6"
     assert leads[1][0] == "Corvette \\<Retail\\>"
     html = MarkdownIt("commonmark").enable("table").render(render(sample()))
     assert "<td>Brisach | Santé</td>" in html
     assert "<td>Delta_Mobilités</td>" in html
     assert "&lt;Retail&gt;" in html and "<Retail>" not in html
+
+
+def test_the_enrichment_changes_of_the_week_are_listed() -> None:
+    update = EnrichmentUpdate(
+        company=boond("company", 1),
+        name="Brisach | Santé",
+        subject="compte client cust-acc-1",
+        on=date(2026, 12, 17),
+        changes=("Score de solution : Medium → High", "Nouveau programme éligible : PGP"),
+    )
+    markdown = render(sample(updates=(update,), customer_accounts=3))
+    assert (
+        "- **Brisach \\| Santé**, compte client cust-acc-1, le 17/12 : "
+        "Score de solution : Medium → High ; Nouveau programme éligible : PGP\n"
+    ) in markdown
+    assert "- 3 comptes clients Partner Central\n" in markdown
 
 
 def test_cells_stay_on_one_line() -> None:

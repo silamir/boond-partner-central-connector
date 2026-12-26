@@ -5,6 +5,7 @@ from datetime import date
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from account_fakes import customer_account, enrichment
 from boond_fakes import FakeBoond, result
 from lead_fakes import FakeLeadReader, engagement
 from partner import DEMO_SETTINGS, SETTINGS
@@ -25,6 +26,7 @@ from boond_partner_central.account_sources import (
     parse_row,
 )
 from boond_partner_central.boond_records import BoondReadError
+from boond_partner_central.enrichment_snapshots import EnrichmentSnapshots, Reading
 from boond_partner_central.mappings import (
     Action,
     Confirmation,
@@ -65,9 +67,13 @@ class MapReader(FakeLeadReader):
     def __init__(self, opportunities: list[dict[str, Any]], *leads: dict[str, Any]) -> None:
         super().__init__(*leads)
         self.opportunities = opportunities
+        self.accounts: list[dict[str, Any]] = []
 
     def list_opportunities(self) -> list[dict[str, Any]]:
         return self.opportunities
+
+    def list_customer_accounts(self) -> list[dict[str, Any]]:
+        return self.accounts
 
 
 @pytest.fixture
@@ -169,8 +175,10 @@ def test_demo_map_classifies_each_demo_company(
     assert found.unmapped == {
         "ace_opportunities": 1,
         "leads": 1,
+        "customer_accounts": 0,
         "boond_opportunities_without_company": 0,
     }
+    assert found.enrichment_updates == ()
     assert ("boond_companies_information", {"id": "9000"}) not in boond_api.calls
     assert all(
         "flags" in args
@@ -316,6 +324,7 @@ def test_the_whole_boond_is_mapped_outside_demo(
     assert found.unmapped == {
         "ace_opportunities": 0,
         "leads": 0,
+        "customer_accounts": 0,
         "boond_opportunities_without_company": 1,
     }
     assert found.as_dict()["scope"] == "all"
@@ -397,8 +406,169 @@ def test_as_dict_counts_each_status(
         "active_co_sell": 2,
         "to_register": 1,
         "lead_to_work": 1,
+        "account_to_activate": 0,
         "no_signal": 1,
     }
     assert data["scope"] == "flag DEMO" and data["catalog"] == "Sandbox"
     assert data["generated_on"] == "2026-12-18"
     assert data["accounts"][0]["company"] == "boond#company#7541"
+
+
+# ---- Cross prospects: customer accounts ----
+
+PROMISING = enrichment(solution="HIGH", programs=("Partner Greenfield Program (PGP)",))
+
+
+def test_a_promising_customer_account_makes_a_cross_prospect(
+    boond_api: FakeBoond, reader: MapReader, table: "Table"
+) -> None:
+    boond_api.company(7546, name="Galaxie Logistique", flags=[DEMO])
+    boond_api.company(7547, name="Hublot Médias", flags=[DEMO])
+    reader.accounts = [
+        customer_account("cust-acc-6", partner_id="BOOND-CSOC7546", aws=PROMISING),
+        customer_account("cust-acc-7", partner_id="BOOND-CSOC7547"),  # not promising
+        customer_account("cust-acc-4", partner_id="BOOND-CSOC7544", aws=PROMISING),
+        customer_account("cust-acc-1", partner_id="BOOND-CSOC7541"),
+        customer_account("cust-acc-9", partner_id="BOOND-CSOC9000", aws=PROMISING),
+    ]
+
+    found = build(boond_api, reader, table)
+
+    accounts = by_name(found)
+    assert [a.name for a in found.of(Status.ACCOUNT_TO_ACTIVATE)] == [
+        "Eole Conseil",
+        "Galaxie Logistique",
+    ]
+    assert accounts["Galaxie Logistique"].next_action == (
+        "Ouvrir une piste de co-sell : AWS juge le compte client cust-acc-6 prometteur "
+        "(score de solution High, programme Partner Greenfield Program (PGP))"
+    )
+    assert accounts["Eole Conseil"].next_action == (
+        "Proposer une composante AWS dans « Refonte de l'intranet » (Boond 2989) : "
+        "AWS juge le compte prometteur (score de solution High, programme Partner "
+        "Greenfield Program (PGP))"
+    )
+    assert accounts["Eole Conseil"].as_dict()["customer_accounts"] == ["cust-acc-4"]
+    # A customer account does not lower a stronger status; a dull one adds no company.
+    assert accounts["Brisach Santé"].status is Status.ACTIVE_CO_SELL
+    assert accounts["Brisach Santé"].customer_accounts == ("cust-acc-1",)
+    assert accounts["Brisach Santé"].aws_reasons == ()
+    assert "Hublot Médias" not in accounts
+    assert found.unmapped["customer_accounts"] == 1  # 9000 is outside the demo companies
+    assert found.as_dict()["counts"]["account_to_activate"] == 2
+
+
+def test_an_account_without_boond_reference_is_linked_or_matched(
+    boond_api: FakeBoond, reader: MapReader, table: "Table"
+) -> None:
+    link(
+        table,
+        boond("company", 7543),
+        partner_central("account", "cust-acc-3"),
+        Action.ACCOUNT_MAPPING,
+    )
+    reader.accounts = [
+        customer_account("cust-acc-3", partner_id="CRM-3", company="Autre nom"),
+        customer_account(
+            "cust-acc-2",
+            partner_id="",
+            company="Corvette Retail",
+            website="https://www.corvette-retail.example",
+        ),
+        customer_account("cust-acc-8", partner_id="", company="Introuvable SARL"),
+    ]
+
+    found = build(boond_api, reader, table)
+
+    accounts = by_name(found)
+    assert accounts["Delta Mobilités"].customer_accounts == ("cust-acc-3",)
+    assert accounts["Corvette Retail"].customer_accounts == ("cust-acc-2",)
+    assert found.unmapped["customer_accounts"] == 1
+
+
+def test_an_account_linked_outside_the_scope_is_not_matched_again(
+    boond_api: FakeBoond, reader: MapReader, table: "Table"
+) -> None:
+    link(
+        table,
+        boond("company", 9000),
+        partner_central("account", "cust-acc-2"),
+        Action.ACCOUNT_MAPPING,
+    )
+    reader.accounts = [
+        customer_account(
+            "cust-acc-2",
+            partner_id="",
+            company="Corvette Retail",
+            website="https://www.corvette-retail.example",
+        )
+    ]
+    found = build(boond_api, reader, table)
+    assert by_name(found)["Corvette Retail"].customer_accounts == ()
+    assert found.unmapped["customer_accounts"] == 1
+
+
+def test_an_account_naming_a_company_deleted_from_boond_is_unmapped(
+    boond_api: FakeBoond, reader: MapReader, table: "Table"
+) -> None:
+    boond_api.company(9300, name="Ibis Transports")
+    reader.accounts = [
+        customer_account("cust-acc-5", partner_id="BOOND-CSOC404", aws=PROMISING),
+        customer_account("cust-acc-6", partner_id="BOOND-CSOC9300", aws=PROMISING),
+    ]
+    found = build(boond_api, reader, table, demo_only=False)
+    assert found.unmapped["customer_accounts"] == 1
+    assert all(account.company.id != "404" for account in found.accounts)
+    assert by_name(found)["Ibis Transports"].status is Status.ACCOUNT_TO_ACTIVATE
+
+
+def test_other_failures_to_read_a_company_are_raised(boond_api: FakeBoond) -> None:
+    companies = Companies(boond_api, search_everywhere=True)
+
+    async def broken(ref: Any) -> Any:
+        raise ValueError("inattendu")
+
+    companies._read = broken  # type: ignore[method-assign]
+    with pytest.raises(ValueError, match="inattendu"):
+        asyncio.run(companies.add_readable([boond("company", 1)]))
+
+
+def noted(table: "Table", on: str, subject: Any, company: int, tracked: Any) -> None:
+    """Enrichment note posted on ``on`` (first enrichment, or change of the previous one)."""
+    snapshots = EnrichmentSnapshots(table, clock=lambda: on)
+    reading = Reading(subject, boond("company", company), tracked, "v")
+    snapshots.claim(reading, snapshots.get(subject))
+
+
+def test_the_enrichment_notes_of_the_week_come_with_the_map(
+    boond_api: FakeBoond, reader: MapReader, table: "Table"
+) -> None:
+    account = partner_central("account", "cust-acc-1")
+    noted(table, "2026-12-16T08:00:00+00:00", account, 7541, {"solution": "Medium"})
+    noted(table, "2026-12-17T08:00:00+00:00", account, 7541, {"solution": "High"})
+    old = partner_central("account", "cust-acc-3")
+    noted(table, "2026-12-01T08:00:00+00:00", old, 7540, {})  # more than 7 days ago
+    outside = partner_central("lead", "eng-9")
+    noted(table, "2026-12-17T08:00:00+00:00", outside, 9000, {})  # not a demo company
+
+    found = build(boond_api, reader, table)
+
+    (update,) = found.enrichment_updates
+    assert update.as_dict() == {
+        "company": "boond#company#7541",
+        "name": "Brisach Santé",
+        "subject": "compte client cust-acc-1",
+        "on": "2026-12-17",
+        "changes": ["Score de solution : Medium → High"],
+    }
+    assert found.as_dict()["enrichment_updates"][0]["name"] == "Brisach Santé"
+
+
+def test_a_note_about_a_company_deleted_since_is_left_out(
+    boond_api: FakeBoond, reader: MapReader, table: "Table"
+) -> None:
+    noted(table, "2026-12-17T08:00:00+00:00", partner_central("lead", "eng-9"), 404, {})
+    noted(table, "2026-12-17T08:00:00+00:00", partner_central("lead", "eng-8"), 9000, {})
+    found = build(boond_api, reader, table, demo_only=False)
+    assert [u.name for u in found.enrichment_updates] == ["Société Réelle SA"]
+    assert found.enrichment_updates[0].changes == ("Premier enrichissement AWS",)

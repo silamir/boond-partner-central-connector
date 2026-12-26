@@ -1,6 +1,7 @@
 """Markdown report of the account map.
 
-The report groups the accounts by status, with the next action of each one.
+The report groups the accounts by status, with the next action of each one,
+then lists the changes of the AWS enrichment noted in Boond over the last days.
 It renders as is on GitHub and in Claude Desktop (extended CommonMark tables),
 is attached to the Monday digest, and is put in the deployment's reports
 bucket, under ``account-map/<date>.md`` and ``account-map/latest.md``.
@@ -13,7 +14,14 @@ import re
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Final
 
-from boond_partner_central.account_map import STATUS_LABELS, Account, AccountMap, Status
+from boond_partner_central.account_map import (
+    CHANGES_DAYS,
+    STATUS_LABELS,
+    Account,
+    AccountMap,
+    EnrichmentUpdate,
+    Status,
+)
 
 if TYPE_CHECKING:
     from types_boto3_s3 import S3Client
@@ -41,6 +49,7 @@ def _row(account: Account) -> str:
         _ids(account.ace),
         _ids(account.boond),
         _ids(account.leads),
+        _ids(account.customer_accounts),
     ]
     return f"| {' | '.join(cells)} |"
 
@@ -49,8 +58,24 @@ def _section(status: Status, accounts: list[Account]) -> list[str]:
     lines = [f"## {STATUS_LABELS[status]} ({len(accounts)})", ""]
     if not accounts:
         return [*lines, "Aucun compte.", ""]
-    header = "| Compte | Prochaine action | Opportunités ACE | Opportunités Boond | Leads |"
-    return [*lines, header, "|---|---|---|---|---|", *map(_row, accounts), ""]
+    header = (
+        "| Compte | Prochaine action | Opportunités ACE | Opportunités Boond | Leads "
+        "| Comptes clients AWS |"
+    )
+    return [*lines, header, "|---|---|---|---|---|---|", *map(_row, accounts), ""]
+
+
+def _update(update: EnrichmentUpdate) -> str:
+    changes = " ; ".join(cell(change) for change in update.changes)
+    return f"- **{cell(update.name)}**, {cell(update.subject)}, le {update.on:%d/%m} : {changes}"
+
+
+def _updates(account_map: AccountMap) -> list[str]:
+    updates = account_map.enrichment_updates
+    lines = [f"## Évolutions de l'enrichissement AWS ({CHANGES_DAYS} derniers jours)", ""]
+    if not updates:
+        return [*lines, "Aucune évolution.", ""]
+    return [*lines, *map(_update, updates), ""]
 
 
 def _scope(account_map: AccountMap) -> str:
@@ -79,6 +104,7 @@ def render(account_map: AccountMap) -> str:
     ]
     for status in Status:
         lines += _section(status, account_map.of(status))
+    lines += _updates(account_map)
     lines += [
         "## Signaux sans compte Boond",
         "",
@@ -91,13 +117,19 @@ def render(account_map: AccountMap) -> str:
         "- " + _plural(unmapped.get("leads", 0), "lead Partner Central", "leads Partner Central"),
         "- "
         + _plural(
+            unmapped.get("customer_accounts", 0),
+            "compte client Partner Central",
+            "comptes clients Partner Central",
+        ),
+        "- "
+        + _plural(
             unmapped.get("boond_opportunities_without_company", 0),
             "opportunité Boond ouverte sans société",
             "opportunités Boond ouvertes sans société",
         ),
         "",
         "Statuts et prochaines actions calculés par des règles fixes, sans Claude. "
-        "Rien n'a été écrit dans Boond ni dans Partner Central.",
+        "La carte n'écrit rien, ni dans Boond ni dans Partner Central.",
         "",
     ]
     return "\n".join(lines)
