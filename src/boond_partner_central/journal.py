@@ -17,6 +17,8 @@ filtering on it follows a run from end to end. The events:
 - ``enrichment.noted``, ``enrichment.failed``: a dated note of AWS enrichment posted on a
     Boond company (first enrichment or change, number of changed values), and the runs where
     the enrichment could not be read;
+- ``invitation.noted``, ``invitation.failed``: an AWS invitation reported once in Boond, and
+    the runs where the invitations could not be read;
 - ``account_push.failed``: a run where the companies to send to Partner Central could not be
     proposed, confirmed or written (the proposals themselves log ``proposal.*``);
 - ``digest.sent``, ``digest.skipped``, ``digest.failed``: the email of the Monday digest
@@ -26,8 +28,9 @@ filtering on it follows a run from end to end. The events:
     their address.
 
 ``run.failed``, ``proposal.error``, ``digest.failed``, ``account_map.failed``,
-``enrichment.failed``, ``account_push.failed`` and ``desktop.failed`` are at ``ERROR``
-level: a CloudWatch alarm counts them (in the agent runtime stack of the deployment).
+``enrichment.failed``, ``invitation.failed``, ``account_push.failed`` and ``desktop.failed``
+are at ``ERROR`` level: a CloudWatch alarm counts them (in the agent runtime stack
+of the deployment).
 """
 
 import json
@@ -46,6 +49,7 @@ ERROR_EVENTS: Final = frozenset(
         "digest.failed",
         "account_map.failed",
         "enrichment.failed",
+        "invitation.failed",
         "account_push.failed",
         "desktop.failed",
     }

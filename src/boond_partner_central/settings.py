@@ -35,6 +35,9 @@ class Settings:
     """
     enrichment_notes_per_run: int = 100
     """Notes of AWS enrichment posted in Boond by one run, at most; the next run goes on."""
+    amount_ratio: float = 10
+    """Pipeline hygiene: a Boond amount and twelve months of ACE spend are reported as a gap
+    when one is more than this many times the other. 0: amounts are never compared."""
     push_company_states: tuple[int, ...] = ()
     """States of the Boond ``setting.state.company`` dictionary whose companies are sent to
     Partner Central as customer accounts, after two validations per batch

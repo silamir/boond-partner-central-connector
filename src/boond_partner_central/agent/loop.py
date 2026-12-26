@@ -21,6 +21,7 @@ from mcp.types import Tool
 
 from boond_partner_central.agent.boond_gateway import read_tools
 from boond_partner_central.agent.hygiene_tools import hygiene_tools
+from boond_partner_central.agent.invitation_tools import invitation_tools
 from boond_partner_central.agent.lead_tools import lead_tools_for
 from boond_partner_central.agent.map_tools import AccountMaps, map_tools
 from boond_partner_central.agent.partner_central_agent import PartnerCentralAgent
@@ -116,7 +117,8 @@ class Toolbox:
             *candidate_tools(gateway, proposals.store, self.settings.aws_tool),
             *mapping_tools(proposals),
             *lead_tools_for(proposals, reader, gateway),
-            *hygiene_tools(reader, proposals.store, gateway, self.settings.boond_states),
+            *hygiene_tools(reader, proposals.store, gateway, self.settings),
+            *invitation_tools(reader, proposals.store),
             *map_tools(self.maps),
         ]
         if mode is Mode.DIGEST:

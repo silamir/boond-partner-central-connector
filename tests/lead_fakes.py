@@ -108,6 +108,9 @@ class FakeLeadReader:
     def list_lead_invitations(self, limit: int | None = None) -> list[dict[str, Any]]:
         return self.invitations
 
+    def list_pending_invitations(self, limit: int | None = None) -> list[dict[str, Any]]:
+        return self.invitations
+
     def get_lead(self, identifier: str) -> dict[str, Any]:
         self.reads.append(identifier)
         if identifier not in self.leads:

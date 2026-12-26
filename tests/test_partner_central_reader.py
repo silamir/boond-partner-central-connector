@@ -171,6 +171,25 @@ def test_aws_lead_invitations_are_pending_lead_invitations_received(
     assert [invitation["Id"] for invitation in reader.list_lead_invitations()] == ["engi-1"]
 
 
+def test_pending_invitations_are_of_every_kind_and_read_one_by_one(
+    clients: tuple[PartnerCentralReader, Stubber, Stubber],
+) -> None:
+    reader, selling, _ = clients
+    selling.add_response(
+        "list_engagement_invitations",
+        {"EngagementInvitationSummaries": [{"Catalog": SANDBOX, "Id": "engi-1"}]},
+        {"Catalog": SANDBOX, "ParticipantType": "RECEIVER", "Status": ["PENDING"]},
+    )
+    selling.add_response(
+        "get_engagement_invitation",
+        {"Catalog": SANDBOX, "Id": "engi-1", "ExpirationDate": MODIFIED},
+        {"Catalog": SANDBOX, "Identifier": "engi-1"},
+    )
+
+    assert [found["Id"] for found in reader.list_pending_invitations()] == ["engi-1"]
+    assert reader.get_invitation("engi-1")["ExpirationDate"] == "2026-12-17T09:30:00+00:00"
+
+
 def test_benefits_are_read_from_the_benefits_api(
     clients: tuple[PartnerCentralReader, Stubber, Stubber],
 ) -> None:

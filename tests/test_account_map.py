@@ -572,3 +572,21 @@ def test_a_note_about_a_company_deleted_since_is_left_out(
     found = build(boond_api, reader, table, demo_only=False)
     assert [u.name for u in found.enrichment_updates] == ["Société Réelle SA"]
     assert found.enrichment_updates[0].changes == ("Premier enrichissement AWS",)
+
+
+def test_an_account_names_the_managers_of_the_company_and_of_its_open_opportunities(
+    boond_api: FakeBoond, reader: MapReader, table: "Table"
+) -> None:
+    boond_api.company_managers["7540"] = "12"
+    boond_api.relations["2986"]["mainManager"] = "15"
+    boond_api.relations["2989"]["mainManager"] = "12"
+    found = build(boond_api, reader, table)
+    accounts = by_name(found)
+    assert accounts["Altiplano Énergie"].managers == ("12", "15")
+    assert (accounts["Altiplano Énergie"].owner, accounts["Eole Conseil"].owner) == ("12", None)
+    declared = {o.ref.id: o.manager for o in found.to_declare}
+    assert declared["2986"] == boond("resource", 15)
+    assert "2989" not in declared  # no AWS component
+    assert accounts["Eole Conseil"].managers == ("12",)
+    assert accounts["Brisach Santé"].managers == ()
+    assert accounts["Altiplano Énergie"].as_dict()["managers"] == ["12", "15"]

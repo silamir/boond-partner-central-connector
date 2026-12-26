@@ -1,5 +1,6 @@
 """Markdown report of the account map."""
 
+import json
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
@@ -8,7 +9,14 @@ from markdown_it import MarkdownIt
 from moto import mock_aws
 
 from boond_partner_central.account_map import Account, AccountMap, EnrichmentUpdate, Status
-from boond_partner_central.account_report import CONTENT_TYPE, cell, filename, publish, render
+from boond_partner_central.account_report import (
+    CONTENT_TYPE,
+    JSON_CONTENT_TYPE,
+    cell,
+    filename,
+    publish,
+    render,
+)
 from boond_partner_central.mappings import boond
 
 if TYPE_CHECKING:
@@ -87,6 +95,7 @@ def test_the_report_groups_accounts_by_status() -> None:
         "## Lead AWS à traiter (1)",
         "## Compte AWS à activer (1)",
         "## Pas de signal (0)",
+        "## Changements de statut (7 derniers jours)",
         "## Évolutions de l'enrichissement AWS (7 derniers jours)",
         "## Signaux sans compte Boond",
     ]
@@ -152,8 +161,17 @@ def test_publish_writes_the_dated_report_and_the_latest() -> None:
         s3: S3Client = boto3.client("s3", region_name="us-east-1")
         s3.create_bucket(Bucket="reports")
         keys = publish(s3, "reports", sample(), "# Carte")
-        assert keys == ["account-map/2026-12-18.md", "account-map/latest.md"]
-        for key in keys:
+        assert keys == [
+            "account-map/2026-12-18.md",
+            "account-map/latest.md",
+            "account-map/2026-12-18.json",
+            "account-map/latest.json",
+        ]
+        for key in keys[2:]:
+            found: Any = s3.get_object(Bucket="reports", Key=key)
+            assert found["ContentType"] == JSON_CONTENT_TYPE
+            assert json.loads(found["Body"].read()) == sample().as_dict()
+        for key in keys[:2]:
             stored: Any = s3.get_object(Bucket="reports", Key=key)
             assert stored["ContentType"] == CONTENT_TYPE
             assert stored["Body"].read() == b"# Carte"

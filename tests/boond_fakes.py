@@ -51,6 +51,12 @@ class FakeBoond:
             {"id": 28, "isEnabled": True, "value": "2a. Qualified lead (Piste qualifiée)"},
             {"id": 24, "isEnabled": True, "value": "5a. Sold (Vendu)"},
         ]
+        self.currencies = [
+            {"id": 0, "iso": "EUR", "isEnabled": True, "value": "Euro"},
+            {"id": 1, "iso": "USD", "isEnabled": True, "value": "Dollar"},
+            {"id": 3, "iso": "MAD", "isEnabled": True, "value": "Dirham"},
+        ]
+        self.company_managers: dict[str, str] = {}
         self.opportunities: dict[str, dict[str, Any]] = {}
         self.companies: dict[str, dict[str, Any]] = {}
         self.contacts: dict[str, dict[str, Any]] = {}
@@ -160,6 +166,9 @@ class FakeBoond:
                 name: {"data": {"id": target, "type": name}}
                 for name, target in self.relations.get(ident, {}).items()
             }
+        if kind == "company" and ident in self.company_managers:
+            manager = {"id": self.company_managers[ident], "type": "resource"}
+            data["relationships"] = {"mainManager": {"data": manager}}
         if kind == "contact" and ident in self.contact_company:
             company = {"id": self.contact_company[ident], "type": "company"}
             data["relationships"] = {"company": {"data": company}}
@@ -193,9 +202,12 @@ class FakeBoond:
         for i in ids[(page - 1) * size : page * size]:
             o = self.opportunities[i]
             company = f"company#{o['company']}" if o.get("company") else "null"
+            manager = self.relations.get(i, {}).get("mainManager")
             lines.append(
                 f"[#{i}] | company: {company} | state: {o.get('state')} | "
-                f"tools: {json.dumps(o['tools'])} | title: {o['title']}"
+                f"tools: {json.dumps(o['tools'])} | "
+                f"mainManager: {f'resource#{manager}' if manager else 'null'} | "
+                f"title: {o['title']}"
             )
         return result("\n".join([f"Total: {len(ids)} opportunité(s)", "", *lines]))
 
@@ -223,6 +235,8 @@ class FakeBoond:
             return result(json.dumps(self.tools, indent=2))
         if arguments["dictionaryType"] == "setting.state.opportunity":
             return result(json.dumps(self.states, indent=2))
+        if arguments["dictionaryType"] == "setting.currency":
+            return result(json.dumps(self.currencies, indent=2))
         kind = arguments["dictionaryType"].removeprefix("setting.action.")
         items = [{"id": 1, "isEnabled": True, "types": [], "value": "Appel"}]
         if kind in self.note_types:

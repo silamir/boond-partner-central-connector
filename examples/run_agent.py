@@ -44,6 +44,7 @@ from boond_partner_central.agent.partner_central_agent import partner_central_ag
 from boond_partner_central.agent.prompts import Mode
 from boond_partner_central.agent.tools import Proposals
 from boond_partner_central.confirmation import Relay, sync_confirmations
+from boond_partner_central.invitations import notify_invitations
 from boond_partner_central.lead_boond import write_validated_leads
 from boond_partner_central.mappings import MappingStore, boond
 from boond_partner_central.partner_central import Catalog
@@ -134,6 +135,7 @@ async def run(request: Request) -> tuple[Conversation, dict[str, dict[str, Any]]
         queue = BoondReviewQueue(gateway)
         validator_ref = boond("resource", validator) if validator else None
         catalog = access.catalog.value
+        sources = Sources(gateway, reader, store)
         if not request.dry_run:
             # Decisions taken in Boond since the last run, in the order of the two validations.
             steps["decisions"] = counts(await sync_decisions(store, queue))
@@ -158,6 +160,9 @@ async def run(request: Request) -> tuple[Conversation, dict[str, dict[str, Any]]
             steps["lead_writes"] = counts(
                 await write_validated_leads(store, queue, reader, validator_ref)
             )
+            steps["invitations"] = counts(
+                await notify_invitations(sources, queue, settings, validator_ref)
+            )
         proposals = Proposals(
             store,
             dry_run=request.dry_run,
@@ -166,7 +171,7 @@ async def run(request: Request) -> tuple[Conversation, dict[str, dict[str, Any]]
             catalog=catalog,
             solution=settings.solution,
         )
-        maps = AccountMaps(Sources(gateway, reader, store), settings)
+        maps = AccountMaps(sources, settings, record=not request.dry_run)
         toolbox = Toolbox(gateway, gateway_tools, reader, proposals, maps, assistant, settings)
         conversation = await converse(
             request, claude, toolbox.tools(request.mode), proposals, system=toolbox.system

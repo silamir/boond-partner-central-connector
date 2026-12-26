@@ -9,7 +9,7 @@ import pytest
 from anthropic.lib.tools import ToolError
 from boond_fakes import FakeBoond
 from botocore.exceptions import ClientError
-from partner import BOOND_STATES
+from partner import SETTINGS
 
 from boond_partner_central.agent.hygiene_tools import hygiene_tools
 from boond_partner_central.mappings import Action, MappingStore, Subject, boond, partner_central
@@ -40,7 +40,7 @@ def summary(ident: str, stage: str, days_ago: int) -> dict[str, Any]:
 
 
 def call(reader: Reader, store: MappingStore, boond_api: FakeBoond) -> Any:
-    (tool,) = hygiene_tools(cast(Any, reader), store, boond_api, BOOND_STATES, now=lambda: NOW)
+    (tool,) = hygiene_tools(cast(Any, reader), store, boond_api, SETTINGS, now=lambda: NOW)
     assert tool.name == "pipeline_gaps"
     return json.loads(asyncio.run(cast(Any, tool.call({}))))
 
