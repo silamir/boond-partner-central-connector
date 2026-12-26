@@ -16,6 +16,8 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+## [0.4.0](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.4.0) - 2026-12-26
+
 ### Ajouté
 
 - Invitations AWS reçues et pas encore acceptées (`invitations`) : chacune est
