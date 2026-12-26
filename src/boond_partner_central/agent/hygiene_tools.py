@@ -7,7 +7,7 @@ propose a fix (``pipeline_update``).
 """
 
 import asyncio
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -21,6 +21,7 @@ from boond_partner_central.hygiene import DORMANT_AFTER, PairReview, review_pipe
 from boond_partner_central.mappings import MappingStore
 from boond_partner_central.partner_central_reader import PartnerCentralReader
 from boond_partner_central.review_queue import ToolCaller
+from boond_partner_central.settings import Settings
 
 
 def _pair(review: PairReview, labels: dict[int, str]) -> dict[str, Any]:
@@ -38,10 +39,10 @@ def hygiene_tools(
     reader: PartnerCentralReader,
     store: MappingStore,
     client: ToolCaller,
-    states: Mapping[int, str],
+    settings: Settings,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> list[BetaAsyncFunctionTool[Any]]:
-    """Gaps between Boond and ACE (read only); ``states`` comes from ``Settings.boond_states``."""
+    """Gaps between Boond and ACE (read only), per the states and amount ratio of ``settings``."""
 
     @beta_async_tool
     async def pipeline_gaps() -> str:
@@ -51,13 +52,15 @@ def hygiene_tools(
         validé ou déclaration écrite). Types d'écart : stage (l'étape ACE ne
         correspond pas à l'état Boond ; boond donne l'étape ACE attendue),
         close_date (dates de clôture différentes), spend (pas de dépense AWS
-        estimée dans ACE), dormant (opportunité ouverte sans changement depuis
+        estimée dans ACE), amount (le montant Boond et douze mois de dépense AWS
+        dans ACE ne sont pas du même ordre de grandeur : une information à vérifier,
+        jamais une correction à proposer), dormant (opportunité ouverte sans changement depuis
         30 jours), boond_unreadable. Une opportunité ACE sans lien Boond n'est
         signalée que si elle dort. Ne renvoie que les opportunités avec écart.
         """
         try:
             reviews, labels = await asyncio.gather(
-                review_pipeline(reader, store, client, now(), states), state_labels(client)
+                review_pipeline(reader, store, client, now(), settings), state_labels(client)
             )
         except (BotoCoreError, ClientError, MCPError) as error:
             raise ToolError(f"comparaison impossible : {error}") from error

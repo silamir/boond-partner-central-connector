@@ -1,17 +1,20 @@
 """Pipeline hygiene: Boond ↔ ACE gaps and dormant opportunities."""
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
+import pytest
 from boond_fakes import FakeBoond
-from partner import BOOND_STATES
+from partner import BOOND_STATES, SETTINGS
 
 from boond_partner_central.hygiene import (
     AceSide,
     BoondSide,
     Gap,
     compare,
+    currency_codes,
     review_pipeline,
     state_labels,
 )
@@ -176,7 +179,7 @@ def test_review_compares_linked_pairs_and_flags_dormant_unlinked_ones(table: "Ta
         summary("O3", "Prospect", RECENT),
         summary("O4", "Prospect", RECENT),
     )
-    reviews = asyncio.run(review_pipeline(reader, store, boond_api, NOW, BOOND_STATES))  # type: ignore[arg-type]
+    reviews = asyncio.run(review_pipeline(reader, store, boond_api, NOW, SETTINGS))  # type: ignore[arg-type]
     linked, dormant, fresh, unreadable = reviews
     assert linked.boond is not None and linked.boond.ref == boond("opportunity", 2987)
     assert linked.gaps == [Gap("stage", "Business Validation", "Qualified")]
@@ -194,3 +197,86 @@ def test_state_labels_come_from_the_boond_dictionary() -> None:
     assert asyncio.run(state_labels(boond_api)) == {}
     boond_api.errors["boond_application_dictionary"] = "BoondManager API 503"
     assert asyncio.run(state_labels(boond_api)) == {}
+
+
+# ---- Amounts: order of magnitude only ----
+
+
+@pytest.mark.parametrize(
+    ("amount", "currency", "spend", "ace_currency", "found"),
+    [
+        (120_000, "EUR", 5000, "USD", False),  # 60,000 over twelve months
+        (600_000, "EUR", 5000, "USD", False),  # exactly ten times
+        (700_000, "EUR", 5000, "USD", True),
+        (5_000, "USD", 5000, "USD", True),  # ACE is the larger one
+        (700_000, "MAD", 5000, "USD", False),  # another currency
+        (700_000, None, 5000, "USD", False),
+        (700_000, "EUR", 5000, None, False),
+        (None, "EUR", 5000, "USD", False),
+    ],
+)
+def test_only_amounts_of_another_order_of_magnitude_are_a_gap(
+    amount: float | None, currency: str | None, spend: float, ace_currency: str | None, found: bool
+) -> None:
+    ours = replace(boond_side(), amount=amount, currency=currency)
+    theirs = replace(ace(spend=spend), currency=ace_currency)
+    kinds = [gap.kind for gap in compare(ours, theirs, NOW, 10)]
+    assert kinds == (["amount"] if found else [])
+    assert compare(ours, theirs, NOW) == []  # not compared by default
+
+
+def test_an_amount_gap_gives_both_amounts() -> None:
+    ours = replace(boond_side(), amount=700_000, currency="EUR")
+    (gap,) = compare(ours, replace(ace(), currency="USD"), NOW, 10)
+    assert gap == Gap("amount", "700000 EUR", "5000 USD par mois, soit 60000 USD sur 12 mois")
+
+
+def test_amounts_of_a_closed_deal_or_without_spend_are_not_compared() -> None:
+    ours = replace(boond_side(state=24, closing=None), amount=700_000, currency="EUR")
+    assert compare(ours, replace(ace("Launched"), currency="USD"), NOW, 10) == []
+    without = replace(ace(spend=None), currency="USD")
+    kinds = [gap.kind for gap in compare(replace(ours, ace_stage="Qualified"), without, NOW, 10)]
+    assert kinds == ["spend"]
+
+
+def test_the_spend_currency_must_be_the_same_on_every_line() -> None:
+    def side(*codes: str) -> AceSide:
+        spends = [{"Amount": "10", "CurrencyCode": code} for code in codes]
+        return AceSide.from_summary({"Id": "O1", "Project": {"ExpectedCustomerSpend": spends}})
+
+    assert side("USD", "USD").currency == "USD"
+    assert side("USD", "EUR").currency is None
+    assert side().currency is None
+
+
+def test_the_review_reads_the_boond_currency_and_manager(table: "Table") -> None:
+    store = MappingStore(table)
+    link(store, 2987, "O1")
+    boond_api = FakeBoond()
+    boond_api.opportunity_details(
+        2987,
+        title="Migration",
+        state=28,
+        closingDate="2027-02-15",
+        updateDate=RECENT.isoformat(),
+        turnoverEstimatedExcludingTax=900_000,
+        currency=0,
+    )
+    boond_api.relations["2987"]["mainManager"] = "12"
+    one = summary("O1", "Qualified", RECENT)
+    one["Project"] = {"ExpectedCustomerSpend": [{"Amount": "1000", "CurrencyCode": "USD"}]}
+    reader: Any = FakeReader(one)
+    (review,) = asyncio.run(review_pipeline(reader, store, boond_api, NOW, SETTINGS))
+    assert [gap.kind for gap in review.gaps] == ["amount"]
+    assert review.boond is not None
+    assert (review.boond.title, review.boond.manager) == ("Migration", boond("resource", 12))
+    off = replace(SETTINGS, amount_ratio=0)
+    (review,) = asyncio.run(review_pipeline(reader, store, boond_api, NOW, off))
+    assert review.gaps == []
+
+
+def test_unreadable_currencies_compare_no_amount() -> None:
+    boond_api = FakeBoond()
+    assert asyncio.run(currency_codes(boond_api)) == {"0": "EUR", "1": "USD", "3": "MAD"}
+    boond_api.errors["boond_application_dictionary"] = "BoondManager API 503"
+    assert asyncio.run(currency_codes(boond_api)) == {}

@@ -16,6 +16,31 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+### Ajouté
+
+- Invitations AWS reçues et pas encore acceptées (`invitations`) : chacune est
+  rapprochée d'une société Boond, et si possible d'une opportunité, puis
+  signalée une seule fois dans Boond par une action d'information, avec sa date
+  d'expiration. Outil `pending_invitations`, en lecture seule, et
+  `PartnerCentralReader.list_pending_invitations` et `get_invitation`. Le
+  connecteur n'accepte ni ne refuse aucune invitation.
+- Écart de montant (`amount`) dans l'hygiène du pipeline : signalé quand le
+  montant Boond et douze mois de dépense ACE diffèrent de plus de
+  `Settings.amount_ratio` fois (10 par défaut, 0 pour ne rien comparer). Rien
+  n'est signalé si un montant manque ou n'est ni en euros ni en dollars.
+- Historique des statuts de la carte des comptes (`account_history`) : la table
+  garde le statut de chaque société et la date de son dernier changement. La
+  carte et la synthèse donnent les changements des sept derniers jours.
+- Responsables Boond de chaque compte (`Account.managers`, `Account.owner`),
+  opportunités à déclarer (`AccountMap.to_declare`) et carte publiée aussi en
+  JSON (`account-map/latest.json`).
+
+### Modifié
+
+- `review_pipeline` et `hygiene_tools` reçoivent les `Settings` au lieu de la
+  seule correspondance des états.
+- `account_report.publish` dépose quatre fichiers (Markdown et JSON).
+
 ## [0.3.0](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.3.0) - 2026-12-26
 
 ### Ajouté

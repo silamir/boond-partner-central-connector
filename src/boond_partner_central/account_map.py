@@ -35,7 +35,7 @@ Read: the ACE opportunities and the customer accounts in the catalog, the
 import asyncio
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from enum import StrEnum
 from functools import partial
@@ -118,6 +118,12 @@ class Account:
     customer_accounts: tuple[str, ...] = ()
     aws_reasons: tuple[str, ...] = ()
     """Why AWS finds a customer account of the company promising."""
+    managers: tuple[str, ...] = ()
+    """Boond resources in charge of the company or of one of its open opportunities."""
+    owner: str | None = None
+    """Boond resource in charge of the company itself."""
+    since: str | None = None
+    """Date of the last status change (``boond_partner_central.account_history``)."""
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -131,6 +137,9 @@ class Account:
             "leads": list(self.leads),
             "customer_accounts": list(self.customer_accounts),
             "aws_reasons": list(self.aws_reasons),
+            "managers": list(self.managers),
+            "owner": self.owner,
+            "since": self.since,
         }
 
 
@@ -156,6 +165,27 @@ class EnrichmentUpdate:
 
 
 @dataclass(frozen=True)
+class StatusChange:
+    """Recent change of status (``boond_partner_central.account_history``)."""
+
+    company: Ref
+    name: str
+    before: str
+    after: str
+    """Labels of both statuses; a company may also enter or leave the map."""
+    on: date
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "company": self.company.key,
+            "name": self.name,
+            "before": self.before,
+            "after": self.after,
+            "on": self.on.isoformat(),
+        }
+
+
+@dataclass(frozen=True)
 class AccountMap:
     accounts: tuple[Account, ...]
     scope_flag: str | None
@@ -166,6 +196,11 @@ class AccountMap:
     """Signals without a Boond company in scope, by kind (counts only)."""
     enrichment_updates: tuple[EnrichmentUpdate, ...] = ()
     """Enrichment notes of the last ``CHANGES_DAYS`` days, most recent first."""
+    status_changes: tuple[StatusChange, ...] = ()
+    """Status changes of the last ``CHANGES_DAYS`` days, most recent first."""
+    to_declare: tuple[BoondOpportunity, ...] = ()
+    """Open AWS opportunities with no ACE link and no proposal in progress. Not in
+    ``as_dict``: for whoever sorts them by manager."""
 
     def of(self, status: Status) -> list[Account]:
         return [account for account in self.accounts if account.status is status]
@@ -179,6 +214,7 @@ class AccountMap:
             "unmapped": dict(self.unmapped),
             "accounts": [account.as_dict() for account in self.accounts],
             "enrichment_updates": [update.as_dict() for update in self.enrichment_updates],
+            "status_changes": [change.as_dict() for change in self.status_changes],
         }
 
 
@@ -313,6 +349,19 @@ def group(
     return {company: signals for company, signals in by_company.items() if signals}
 
 
+def managers_of(
+    companies: Companies, opportunities: Iterable[BoondOpportunity]
+) -> dict[Ref, tuple[str, ...]]:
+    """Resources in charge of each company: its own, then those of its open opportunities."""
+    found: dict[Ref, dict[str, None]] = defaultdict(dict)
+    for company, manager in companies.managers.items():
+        found[company][manager.id] = None
+    for opportunity in opportunities:
+        if opportunity.company is not None and opportunity.manager is not None:
+            found[opportunity.company][opportunity.manager.id] = None
+    return {company: tuple(managers) for company, managers in found.items()}
+
+
 STATUS_ORDER: Final = {status: rank for rank, status in enumerate(Status)}
 
 
@@ -347,8 +396,18 @@ async def build_account_map(sources: Sources, *, settings: Settings, today: date
     await companies.add(c for c, s in signals.items() if not s.accounts_only)
     lost = await companies.add_readable(c for c, s in signals.items() if s.accounts_only)
     account_unmapped += sum(len(signals.pop(company).accounts) for company in lost)
+    managers = managers_of(companies, scoped)
+    owners = {company: manager.id for company, manager in companies.managers.items()}
+    free = {c.opportunity for c in to_register if not (c.pending_version or c.in_progress)}
     accounts = sorted(
-        (classify(c, companies.facts[c].name, s, today) for c, s in signals.items()),
+        (
+            replace(
+                classify(c, companies.facts[c].name, s, today),
+                managers=managers.get(c, ()),
+                owner=owners.get(c),
+            )
+            for c, s in signals.items()
+        ),
         key=lambda account: (STATUS_ORDER[account.status], account.name.lower()),
     )
     return AccountMap(
@@ -363,6 +422,7 @@ async def build_account_map(sources: Sources, *, settings: Settings, today: date
             "boond_opportunities_without_company": sum(1 for o in found if o.company is None),
         },
         enrichment_updates=tuple(await _updates(sources, companies, today)),
+        to_declare=tuple(o for o in scoped if o.ref in free),
     )
 
 

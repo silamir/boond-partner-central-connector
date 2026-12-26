@@ -138,6 +138,7 @@ def test_claude_reads_boond_but_never_writes_to_it(table: "Table") -> None:
     assert "boond___boond_opportunities_search" in names
     assert "boond___boond_opportunities_update" not in names
     assert {"propose", "pc_assistant", "account_map", "pipeline_gaps"} <= set(names)
+    assert "pending_invitations" in names
 
 
 def test_a_digest_cannot_propose(table: "Table") -> None:

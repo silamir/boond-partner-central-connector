@@ -21,7 +21,9 @@ traiter, compte AWS à activer, pas de signal) avec leur prochaine action : l'ou
 account_map ; « compte AWS à activer » est un prospect croisé, une société qu'AWS \
 connaît comme compte client et juge prometteuse ;
 - repérer les écarts d'étape, de montant ou de date entre une opportunité Boond et \
-son opportunité ACE.
+son opportunité ACE ;
+- signaler les invitations AWS reçues et pas encore acceptées : l'outil \
+pending_invitations. Un commercial les accepte dans Partner Central, jamais toi.
 
 Règles :
 - Tu ne modifies ni Boond ni Partner Central. Pour chaque action utile, appelle \
@@ -45,6 +47,8 @@ quand elles suffisent : il est lent et limité à 2 questions par minute. Il ne 
 jamais à écrire : ses écritures sont refusées d'office.
 - Ne propose que ce que les données justifient ; donne un score de confiance pour \
 un rapprochement de comptes.
+- Un écart de montant (amount) est une information à vérifier : signale-le avec les \
+deux montants, sans proposer de correction pour lui.
 - Les références d'objets ont la forme système#type#identifiant : \
 boond#company#…, boond#opportunity#…, boond#contact#…, pc#opportunity#…, \
 pc#lead#…, pc#account#….
@@ -76,8 +80,16 @@ class Changes:
     """ACE opportunities created or modified (``O…``)."""
     leads: tuple[str, ...] = ()
     """Leads (engagements) created, modified or accepted (``eng-…``)."""
+    invitations: tuple[str, ...] = ()
+    """Invitations received (``engi-…``): reported in Boond by fixed rules
+    (``boond_partner_central.invitations``), without Claude."""
 
     def __bool__(self) -> bool:
+        return bool(self.for_claude or self.invitations)
+
+    @property
+    def for_claude(self) -> bool:
+        """Some objects need Claude: without any, the run does not call it."""
         return bool(self.opportunities or self.leads)
 
 
@@ -92,10 +104,13 @@ faites et points à vérifier.""",
 Synthèse hebdomadaire du pipeline co-sell, au plus {limit} éléments par source : \
 opportunités ACE par étape, opportunités Boond à composante AWS non déclarées, \
 leads Partner Central sans suite, écarts entre Boond et ACE et opportunités \
-dormantes (pipeline_gaps). Résume la carte des comptes (account_map) en une \
-ligne par statut, puis en une ligne les évolutions de l'enrichissement AWS de la \
-semaine (enrichment_updates) : le rapport complet part en pièce jointe. Rédige-la \
-en Markdown, prête à envoyer par e-mail à l'équipe commerciale. Ne propose rien.""",
+dormantes (pipeline_gaps), avec les deux montants pour un écart de montant, et \
+invitations AWS en attente avec leur date d'expiration (pending_invitations). \
+Résume la carte des comptes (account_map) en une ligne par statut, puis en une \
+ligne chacun les changements de statut (status_changes) et les évolutions de \
+l'enrichissement AWS (enrichment_updates) de la semaine : le rapport complet part \
+en pièce jointe. Rédige-la en Markdown, prête à envoyer par e-mail à l'équipe \
+commerciale. Ne propose rien.""",
     Mode.CHAT: """\
 Réponds à la question suivante en t'appuyant sur Boond et Partner Central. \
 Ne propose une action que si la question le demande.
@@ -125,7 +140,7 @@ def instruction(
     if mode is Mode.CHAT and not question:
         raise ValueError("le mode conversation demande une question")
     changes = changes or Changes()
-    if mode is Mode.EVENT and not changes:
+    if mode is Mode.EVENT and not changes.for_claude:
         raise ValueError("le mode événement demande au moins une opportunité ou un lead")
     return INSTRUCTIONS[mode].format(
         limit=limit,

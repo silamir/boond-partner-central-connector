@@ -20,7 +20,7 @@ from datetime import date
 from typing import Any, Final
 
 from boond_partner_central.ace_candidates import aws_tool_ids
-from boond_partner_central.boond_companies import company_facts, find_companies
+from boond_partner_central.boond_companies import facts_of, find_companies
 from boond_partner_central.boond_records import BoondReadError, call, read_record, related
 from boond_partner_central.customer_accounts import CustomerAccount
 from boond_partner_central.hygiene import OPEN_ACE_STAGES, AceSide
@@ -49,6 +49,7 @@ CONCURRENCY: Final = 4
 
 _ROW: Final = re.compile(r"^\[#(\d+)\](.*)$", re.MULTILINE)
 _COMPANY: Final = re.compile(r"\| company: company#(\d+)")
+_MANAGER: Final = re.compile(r"\| mainManager: resource#(\d+)")
 _STATE: Final = re.compile(r"\| state: (\d+)")
 _TOOLS: Final = re.compile(r"\| tools: (\[.*?\])")
 _TITLE: Final = re.compile(r"\| title: (.*)$")
@@ -65,6 +66,8 @@ class BoondOpportunity:
     state: int | None
     title: str
     aws: bool
+    manager: Ref | None = None
+    """Resource in charge of the opportunity."""
 
 
 @dataclass(frozen=True)
@@ -115,7 +118,8 @@ def _short(title: str) -> str:
 
 
 def parse_row(ident: str, rest: str, aws_tools: frozenset[str]) -> BoondOpportunity:
-    """Opportunity of a projected row ``[#id] | company: … | state: … | tools: … | title: …``."""
+    """Opportunity of a projected row ``[#id] | company: … | state: … | … | title: …``."""
+    manager = _MANAGER.search(rest)
     company, state = _COMPANY.search(rest), _STATE.search(rest)
     tools, title = _TOOLS.search(rest), _TITLE.search(rest)
     names = json.loads(tools.group(1)) if tools else []
@@ -125,6 +129,7 @@ def parse_row(ident: str, rest: str, aws_tools: frozenset[str]) -> BoondOpportun
         state=int(state.group(1)) if state else None,
         title=_short(title.group(1)) if title else "",
         aws=any(str(name).strip().lower() in aws_tools for name in names),
+        manager=boond("resource", manager.group(1)) if manager else None,
     )
 
 
@@ -140,7 +145,7 @@ async def open_opportunities(
     aws_tools = frozenset(ident.lower() for ident in await aws_tool_ids(client, settings.aws_tool))
     query: dict[str, Any] = {
         "opportunityStates": open_boond_states(settings.boond_states),
-        "fields": ["company", "state", "tools", "title"],
+        "fields": ["company", "state", "tools", "mainManager", "title"],
         "pageSize": PAGE_SIZE,
     }
     if flag is not None:
@@ -182,6 +187,8 @@ class Companies:
         self.search_everywhere = search_everywhere
         self._limit = asyncio.Semaphore(CONCURRENCY)
         self.facts: dict[Ref, CompanyFacts] = {}
+        self.managers: dict[Ref, Ref] = {}
+        """Resource in charge of each company read, when Boond gives one."""
 
     async def add(self, refs: Iterable[Ref]) -> None:
         missing = [ref for ref in dict.fromkeys(refs) if ref not in self.facts]
@@ -207,7 +214,11 @@ class Companies:
 
     async def _read(self, ref: Ref) -> CompanyFacts:
         async with self._limit:
-            return await company_facts(self.client, ref)
+            data = await read_record(self.client, "boond_companies_information", ref.id)
+        manager = related(data, "mainManager")
+        if manager:
+            self.managers[ref] = boond("resource", manager)
+        return facts_of(data)
 
     def known(self, ref: Ref | None) -> Ref | None:
         """``ref`` if it is in scope; without a scope flag, every company is in scope."""

@@ -16,6 +16,7 @@ from anthropic.lib.tools import BetaAsyncFunctionTool, ToolError
 from botocore.exceptions import BotoCoreError, ClientError
 from mcp.shared.exceptions import MCPError
 
+from boond_partner_central.account_history import follow
 from boond_partner_central.account_map import AccountMap, build_account_map
 from boond_partner_central.account_report import render
 from boond_partner_central.account_sources import Sources
@@ -32,9 +33,13 @@ def today() -> date:
 
 
 class AccountMaps:
-    """Account map of the run, computed when first needed, then reused."""
+    """Account map of the run, computed when first needed, then reused.
 
-    def __init__(self, sources: Sources, settings: Settings) -> None:
+    ``record`` keeps the statuses in the table (``account_history``); a dry run does not.
+    """
+
+    def __init__(self, sources: Sources, settings: Settings, *, record: bool = False) -> None:
+        self._record = record
         self._sources = sources
         self._settings = settings
         self._lock = asyncio.Lock()
@@ -43,9 +48,10 @@ class AccountMaps:
     async def get(self) -> AccountMap:
         async with self._lock:
             if self._built is None:
-                self._built = await build_account_map(
+                found = await build_account_map(
                     self._sources, settings=self._settings, today=today()
                 )
+                self._built = await follow(self._sources, found, record=self._record)
             return self._built
 
 
@@ -66,7 +72,9 @@ def map_tools(maps: AccountMaps) -> list[BetaAsyncFunctionTool[Any]]:
         ou une opportunité ouverte ; avec un flag de périmètre (scope), ses seules
         sociétés. unmapped compte les signaux sans société Boond du périmètre.
         enrichment_updates liste les notes d'enrichissement AWS des 7 derniers jours
-        (premier enrichissement ou évolution). La prochaine action est calculée par
+        (premier enrichissement ou évolution), status_changes les changements de
+        statut de la même période (before, after) ; since date le statut de chaque
+        société. La prochaine action est calculée par
         des règles fixes.
 
         Args:

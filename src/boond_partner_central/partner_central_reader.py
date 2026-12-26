@@ -132,6 +132,23 @@ class PartnerCentralReader:
         )
         return _collect(pages, "EngagementInvitationSummaries")
 
+    def list_pending_invitations(self, limit: int | None = None) -> list[dict[str, Any]]:
+        """Engagement invitations received (opportunity, lead, account plan) and unanswered."""
+        pages = self._selling.get_paginator("list_engagement_invitations").paginate(
+            Catalog=self._catalog,
+            ParticipantType="RECEIVER",
+            Status=["PENDING"],
+            PaginationConfig=_pagination(limit),
+        )
+        return _collect(pages, "EngagementInvitationSummaries")
+
+    def get_invitation(self, identifier: str) -> dict[str, Any]:
+        """An engagement invitation: its customer and project, before it is accepted."""
+        response = self._selling.get_engagement_invitation(
+            Catalog=self._catalog, Identifier=identifier
+        )
+        return plain(response)  # type: ignore[no-any-return]
+
     def get_lead(self, identifier: str) -> dict[str, Any]:
         """Full lead: ``Lead`` context and AWS ``ProspectingResult`` enrichment."""
         response = self._selling.get_engagement(Catalog=self._catalog, Identifier=identifier)

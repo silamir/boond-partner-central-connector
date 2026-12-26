@@ -28,3 +28,10 @@ def test_an_event_run_needs_changes() -> None:
     assert not Changes()
     with pytest.raises(ValueError, match="événement"):
         instruction(Mode.EVENT, 20, changes=Changes())
+
+
+def test_invitations_alone_do_not_need_claude() -> None:
+    changes = Changes(invitations=("engi-1",))
+    assert changes and not changes.for_claude
+    with pytest.raises(ValueError, match="événement"):
+        instruction(Mode.EVENT, 20, changes=changes)

@@ -1,15 +1,19 @@
 """Markdown report of the account map.
 
 The report groups the accounts by status, with the next action of each one,
-then lists the changes of the AWS enrichment noted in Boond over the last days.
+then lists the status changes and the changes of the AWS enrichment noted in
+Boond over the last days.
 It renders as is on GitHub and in Claude Desktop (extended CommonMark tables),
 is attached to the Monday digest, and is put in the deployment's reports
-bucket, under ``account-map/<date>.md`` and ``account-map/latest.md``.
+bucket, under ``account-map/<date>.md`` and ``account-map/latest.md``. The same
+map in JSON (``AccountMap.as_dict``) goes next to it, for whoever filters it by
+status or by manager without computing it again.
 
 Texts taken from Boond or Partner Central (names, titles) are escaped: a
 ``|`` does not break a table, a ``<`` does not open a tag.
 """
 
+import json
 import re
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Final
@@ -21,6 +25,7 @@ from boond_partner_central.account_map import (
     AccountMap,
     EnrichmentUpdate,
     Status,
+    StatusChange,
 )
 
 if TYPE_CHECKING:
@@ -28,7 +33,9 @@ if TYPE_CHECKING:
 
 PREFIX: Final = "account-map/"
 LATEST: Final = f"{PREFIX}latest.md"
+LATEST_JSON: Final = f"{PREFIX}latest.json"
 CONTENT_TYPE: Final = "text/markdown; charset=utf-8"
+JSON_CONTENT_TYPE: Final = "application/json; charset=utf-8"
 
 _SPECIAL: Final = re.compile(r"([\\`*_\[\]<>|])")
 
@@ -78,6 +85,17 @@ def _updates(account_map: AccountMap) -> list[str]:
     return [*lines, *map(_update, updates), ""]
 
 
+def _change(change: StatusChange) -> str:
+    return f"- **{cell(change.name)}**, le {change.on:%d/%m} : {change.before} → {change.after}"
+
+
+def _changes(account_map: AccountMap) -> list[str]:
+    lines = [f"## Changements de statut ({CHANGES_DAYS} derniers jours)", ""]
+    if not account_map.status_changes:
+        return [*lines, "Aucun changement.", ""]
+    return [*lines, *map(_change, account_map.status_changes), ""]
+
+
 def _scope(account_map: AccountMap) -> str:
     if account_map.scope_flag:
         return f"sociétés qui portent le flag {account_map.scope_flag} seulement"
@@ -104,6 +122,7 @@ def render(account_map: AccountMap) -> str:
     ]
     for status in Status:
         lines += _section(status, account_map.of(status))
+    lines += _changes(account_map)
     lines += _updates(account_map)
     lines += [
         "## Signaux sans compte Boond",
@@ -141,8 +160,15 @@ def filename(account_map: AccountMap) -> str:
 
 
 def publish(client: "S3Client", bucket: str, account_map: AccountMap, markdown: str) -> list[str]:
-    """Upload the dated report and ``latest.md``; return their keys."""
-    keys = [f"{PREFIX}{account_map.generated_on.isoformat()}.md", LATEST]
-    for key in keys:
-        client.put_object(Bucket=bucket, Key=key, Body=markdown.encode(), ContentType=CONTENT_TYPE)
-    return keys
+    """Upload the dated report and ``latest.md``, then both in JSON; return their keys."""
+    dated = f"{PREFIX}{account_map.generated_on.isoformat()}"
+    data = json.dumps(account_map.as_dict(), ensure_ascii=False)
+    files = {
+        f"{dated}.md": (markdown, CONTENT_TYPE),
+        LATEST: (markdown, CONTENT_TYPE),
+        f"{dated}.json": (data, JSON_CONTENT_TYPE),
+        LATEST_JSON: (data, JSON_CONTENT_TYPE),
+    }
+    for key, (body, content_type) in files.items():
+        client.put_object(Bucket=bucket, Key=key, Body=body.encode(), ContentType=content_type)
+    return list(files)

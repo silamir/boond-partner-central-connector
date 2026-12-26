@@ -37,10 +37,15 @@ Claude.
   Central agent cannot create customer accounts, so this second validation is
   given in Boond and the connector then calls `CreateCustomerAccount` itself:
   the only direct write to Partner Central, checked by the guardrail tests.
+- **Report AWS invitations**: an engagement invitation received and not yet
+  accepted (opportunity, lead or account plan) is matched with a Boond company,
+  and an opportunity when it can be, then noted once in Boond with its expiry
+  date. Accepting it stays with a person, in Partner Central.
 - **Watch pipeline hygiene**: stage and date gaps between Boond and ACE,
-  dormant opportunities, and an account map with each account's next co-sell
-  action. A fix validated in Boond is written to ACE after the same two
-  validations.
+  amounts of another order of magnitude (`Settings.amount_ratio`), dormant
+  opportunities, and an account map with each account's next co-sell action,
+  its Boond managers and the date of its last status change. A fix validated in
+  Boond is written to ACE after the same two validations.
 - **Example agent**: Claude on Amazon Bedrock drives these tools. It reads
   Boond and Partner Central, and its only write is a proposal posted in Boond
   for a salesperson to validate.
@@ -92,13 +97,14 @@ again in a new note.
 
 | Module | Role |
 |---|---|
-| `settings` | `Settings`: what belongs to the partner (name, Boond state to ACE stage map, solution, Boond AWS tool, account map scope, customer account prefix, enrichment notes per run) |
+| `settings` | `Settings`: what belongs to the partner (name, Boond state to ACE stage map, solution, Boond AWS tool, account map scope, customer account prefix, enrichment notes per run, amount gap ratio) |
 | `partner_central`, `partner_central_reader`, `fields` | Partner Central access (`PartnerCentralAccess`: region, catalog, optional role to assume) and paginated reads |
 | `boond_records`, `boond_companies`, `matching` | Boond reads through MCP, and scoring of Boond records against Partner Central |
 | `ace_candidates`, `ace_draft`, `ace_write` | Boond opportunities to declare, ACE drafts, ACE writes after both validations |
 | `leads`, `lead_boond` | Partner Central leads, and their creation in Boond once validated |
 | `hygiene`, `pipeline_write` | Pipeline gaps, and the update of ACE once a fix is validated |
-| `account_map`, `account_sources`, `account_report` | Account map and its Markdown report |
+| `account_map`, `account_sources`, `account_report`, `account_history` | Account map, its Markdown and JSON reports, and the status of each account over time (in the table) |
+| `invitations` | AWS invitations waiting for an answer, noted once in Boond |
 | `customer_accounts`, `enrichment_tracking`, `enrichment_snapshots` | Partner Central customer accounts, their AWS enrichment noted in Boond over time, and what was last noted (in the table) |
 | `account_batches`, `account_push` | Boond companies sent to Partner Central as customer accounts, by batch: the candidates and the first validation, then the second validation and the write |
 | `mappings` | DynamoDB table of links and proposals |

@@ -81,7 +81,7 @@ class System(StrEnum):
 
 _KINDS: Mapping[System, frozenset[str]] = {
     System.BOOND: frozenset({"company", "opportunity", "contact", "resource", "action"}),
-    System.PARTNER_CENTRAL: frozenset({"lead", "opportunity", "account"}),
+    System.PARTNER_CENTRAL: frozenset({"lead", "opportunity", "account", "invitation"}),
 }
 
 
