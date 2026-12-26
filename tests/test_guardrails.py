@@ -27,9 +27,9 @@ from botocore import xform_name
 from pc_fakes import WRITTEN, agent_over, approvals, write_requested
 
 import boond_partner_central
+from boond_partner_central.account_batches import propose_batches
 from boond_partner_central.account_push import (
     CustomerAccountWriter,
-    propose_batches,
     request_confirmations,
     write_confirmed,
 )

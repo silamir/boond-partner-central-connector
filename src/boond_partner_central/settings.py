@@ -38,7 +38,7 @@ class Settings:
     push_company_states: tuple[int, ...] = ()
     """States of the Boond ``setting.state.company`` dictionary whose companies are sent to
     Partner Central as customer accounts, after two validations per batch
-    (``boond_partner_central.account_push``). Empty: no company is proposed."""
+    (``boond_partner_central.account_batches``). Empty: no company is proposed."""
     push_batch_size: int = 40
     """Companies per batch: one Boond action validates them all."""
     push_batches_per_run: int = 5

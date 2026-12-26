@@ -11,16 +11,18 @@ from boond_fakes import FakeBoond, result
 from botocore.exceptions import ClientError
 from partner import DEMO_SETTINGS
 
-from boond_partner_central import account_push
-from boond_partner_central.account_push import (
+from boond_partner_central import account_batches, account_push
+from boond_partner_central.account_batches import (
     SOURCE_CHANGED,
-    UNREADABLE,
     AccountPayload,
-    CustomerAccountWriter,
-    PushWrites,
     companies_in_states,
     known,
     propose_batches,
+)
+from boond_partner_central.account_push import (
+    UNREADABLE,
+    CustomerAccountWriter,
+    PushWrites,
     request_confirmations,
     write_confirmed,
 )
@@ -48,6 +50,11 @@ SETTINGS = replace(
     DEMO_SETTINGS, push_company_states=(0, 1, 4, 5, 6), push_batch_size=2, push_batches_per_run=5
 )
 NOW = "2026-12-26T10:00:00+00:00"
+
+
+@pytest.fixture(autouse=True)
+def clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(account_push, "_now", lambda: NOW)
 
 
 class Reader:
@@ -109,9 +116,7 @@ def propose(api: FakeBoond, reader: Reader, table: "Table", settings: Any = SETT
 def confirm(api: FakeBoond, table: "Table") -> Any:
     queue = BoondReviewQueue(api)
     store = MappingStore(table)
-    return run(
-        request_confirmations(store, queue, SETTINGS, VALIDATOR, "Sandbox", clock=lambda: NOW)
-    )
+    return run(request_confirmations(store, queue, SETTINGS, VALIDATOR, "Sandbox"))
 
 
 def write(api: FakeBoond, table: "Table", selling: Selling) -> PushWrites:
@@ -426,12 +431,12 @@ def test_without_validator_the_accounts_are_created_without_report(
 def test_companies_are_read_page_by_page(
     boond_api: FakeBoond, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(account_push, "PAGE_SIZE", 2)
+    monkeypatch.setattr(account_batches, "PAGE_SIZE", 2)
     found = run(companies_in_states(boond_api, [0, 1, 4], DEMO))
     assert [c.id for c in found] == ["7540", "7541", "7542", "7544"]
     pages = [a["page"] for tool, a in boond_api.calls if tool == "boond_companies_search"]
     assert pages == [1, 2]
-    monkeypatch.setattr(account_push, "MAX_PAGES", 1)
+    monkeypatch.setattr(account_batches, "MAX_PAGES", 1)
     assert len(run(companies_in_states(boond_api, [0, 1, 4], None))) == 2
 
 
@@ -488,14 +493,14 @@ def test_the_payload_keeps_only_what_partner_central_accepts() -> None:
 def test_a_direct_confirmation_has_no_partner_central_session(table: "Table") -> None:
     action = boond("action", 9)
     with pytest.raises(ValueError, match="écriture directe"):
-        Confirmation(action, None, ("toolu_1",), NOW)
+        Confirmation(action, "", ("toolu_1",), NOW)
     store = MappingStore(table)
     subject = Subject(boond("company", 1), Action.ACCOUNT_TO_PC)
     store.propose(subject, "v1")
     store.validate(subject, "v1", "boond:action:8")
-    store.await_confirmation(subject, "v1", Confirmation(action, None, (), NOW))
+    store.await_confirmation(subject, "v1", Confirmation(action, "", (), NOW))
     stored = store.get(subject)
-    assert stored is not None and stored.confirmation == Confirmation(action, None, (), NOW)
+    assert stored is not None and stored.confirmation == Confirmation(action, "", (), NOW)
     assert stored.confirmation.direct
 
 

@@ -124,7 +124,7 @@ class Action(StrEnum):
     PIPELINE_UPDATE = "pipeline_update"
     ACCOUNT_TO_PC = "account_to_pc"
     """A Boond company sent to Partner Central as a customer account, in a batch
-    (``boond_partner_central.account_push``)."""
+    (``boond_partner_central.account_batches``)."""
 
 
 class State(StrEnum):
@@ -154,7 +154,7 @@ RENEWABLE: frozenset[Action] = frozenset({Action.PIPELINE_UPDATE, Action.ACCOUNT
 """Actions that a new version can propose again after a decision.
 
 ``account_to_pc`` chooses itself which companies to propose again: only those whose send
-stopped because the company changed in Boond (``boond_partner_central.account_push``)."""
+stopped because the company changed in Boond (``boond_partner_central.account_batches``)."""
 
 
 @dataclass(frozen=True)
@@ -172,19 +172,24 @@ class Subject:
         return f"{self.source.key} {self.action.value} {version}"
 
 
+def _require(condition: bool, message: str) -> None:
+    if not condition:
+        raise ValueError(message)
+
+
 @dataclass(frozen=True)
 class Confirmation:
     """Write awaiting the salesperson's confirmation in Boond.
 
     Requested from the Partner Central MCP agent (``session_id`` and ``tool_use_ids``), or
-    direct: with no session, the connector itself makes the write once it is confirmed
+    direct: with an empty session, the connector itself makes the write once it is confirmed
     (``boond_partner_central.account_push``: the agent cannot create customer accounts).
     """
 
     action: Ref
     """Boond action where the salesperson confirms ("ACE à confirmer" flag)."""
-    session_id: str | None
-    """Session of the Partner Central MCP agent that waits for the answer (48 h); none for a
+    session_id: str
+    """Session of the Partner Central MCP agent that waits for the answer (48 h); empty for a
     direct write."""
     tool_use_ids: tuple[str, ...]
     """Partner Central tool calls awaiting approval; none for a direct write."""
@@ -193,21 +198,24 @@ class Confirmation:
     """Object already written by the previous step (a creation), when a next step is waiting."""
 
     def __post_init__(self) -> None:
-        if self.action.system is not System.BOOND or self.action.kind != "action":
-            raise ValueError(f"la confirmation se fait sur une action Boond : {self.action.key}")
-        if self.session_id is None:
-            if self.tool_use_ids:
-                raise ValueError("une écriture directe n'a pas d'appel d'outil à approuver")
+        not_on_action = f"la confirmation se fait sur une action Boond : {self.action.key}"
+        _require(self.action.system is System.BOOND, not_on_action)
+        _require(self.action.kind == "action", not_on_action)
+        if self.direct:
+            _require(
+                not self.tool_use_ids, "une écriture directe n'a pas d'appel d'outil à approuver"
+            )
             return
-        if not _SESSION_ID.fullmatch(self.session_id):
-            raise ValueError(f"session Partner Central invalide : {self.session_id!r}")
-        if not self.tool_use_ids or not all(map(_TOOL_USE_ID.fullmatch, self.tool_use_ids)):
-            raise ValueError(f"appels d'outil invalides : {self.tool_use_ids!r}")
+        session = _SESSION_ID.fullmatch(self.session_id) is not None
+        _require(session, f"session Partner Central invalide : {self.session_id!r}")
+        invalid_calls = f"appels d'outil invalides : {self.tool_use_ids!r}"
+        _require(len(self.tool_use_ids) > 0, invalid_calls)
+        _require(all(map(_TOOL_USE_ID.fullmatch, self.tool_use_ids)), invalid_calls)
 
     @property
     def direct(self) -> bool:
         """The connector makes the write itself, with no Partner Central session."""
-        return self.session_id is None
+        return not self.session_id
 
 
 @dataclass(frozen=True)
@@ -311,8 +319,8 @@ def _confirmation_from_item(item: Mapping[str, Any]) -> Confirmation | None:
         return None
     return Confirmation(
         action=Ref.parse(item["confirmation"]),
-        session_id=item.get("pc_session") or None,
-        tool_use_ids=tuple(item.get("pc_tool_uses") or ()),
+        session_id=item["pc_session"],
+        tool_use_ids=tuple(item["pc_tool_uses"]),
         requested_at=item["confirm_requested_at"],
         created=_optional_ref(item.get("pc_created")),
     )
@@ -505,8 +513,7 @@ class MappingStore:
             {
                 "updated_by": AGENT,
                 "confirmation": confirmation.action.key,
-                # Empty for a direct write, with no Partner Central session.
-                "pc_session": confirmation.session_id or "",
+                "pc_session": confirmation.session_id,  # empty for a direct write
                 "pc_tool_uses": list(confirmation.tool_use_ids),
                 "confirm_requested_at": confirmation.requested_at,
                 # Empty when the step does not follow a creation.

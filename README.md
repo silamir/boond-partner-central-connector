@@ -100,7 +100,7 @@ again in a new note.
 | `hygiene`, `pipeline_write` | Pipeline gaps, and the update of ACE once a fix is validated |
 | `account_map`, `account_sources`, `account_report` | Account map and its Markdown report |
 | `customer_accounts`, `enrichment_tracking`, `enrichment_snapshots` | Partner Central customer accounts, their AWS enrichment noted in Boond over time, and what was last noted (in the table) |
-| `account_push` | Boond companies sent to Partner Central as customer accounts, by batch, after two validations in Boond |
+| `account_batches`, `account_push` | Boond companies sent to Partner Central as customer accounts, by batch: the candidates and the first validation, then the second validation and the write |
 | `mappings` | DynamoDB table of links and proposals |
 | `review`, `review_queue`, `confirmation` | First validation (Boond flags) and second validation (Partner Central approval relayed through Boond) |
 | `journal` | JSON run log, without client data |

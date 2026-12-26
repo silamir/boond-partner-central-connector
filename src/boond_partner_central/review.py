@@ -4,7 +4,7 @@ A proposal is recorded in the links and proposals table (``boond_partner_central
 then posted in Boond (``boond_partner_central.review_queue``), where a salesperson validates or
 refuses it. On the next run, ``sync_decisions`` carries these decisions back to the table:
 nothing is written to Partner Central without a ``validated`` proposal. Several proposals may
-share one action (a batch, ``boond_partner_central.account_push``): its decision covers them
+share one action (a batch, ``boond_partner_central.account_batches``): its decision covers them
 all.
 """
 
