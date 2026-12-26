@@ -33,3 +33,5 @@ class Settings:
 
     An account whose identifier follows it is linked to that Boond company with no matching.
     """
+    enrichment_notes_per_run: int = 100
+    """Notes of AWS enrichment posted in Boond by one run, at most; the next run goes on."""

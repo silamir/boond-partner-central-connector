@@ -26,7 +26,7 @@ from boond_partner_central.account_sources import (
     parse_row,
 )
 from boond_partner_central.boond_records import BoondReadError
-from boond_partner_central.enrichment_tracking import EnrichmentSnapshots
+from boond_partner_central.enrichment_snapshots import EnrichmentSnapshots, Reading
 from boond_partner_central.mappings import (
     Action,
     Confirmation,
@@ -536,7 +536,8 @@ def test_other_failures_to_read_a_company_are_raised(boond_api: FakeBoond) -> No
 def noted(table: "Table", on: str, subject: Any, company: int, tracked: Any) -> None:
     """Enrichment note posted on ``on`` (first enrichment, or change of the previous one)."""
     snapshots = EnrichmentSnapshots(table, clock=lambda: on)
-    snapshots.claim(subject, boond("company", company), tracked, "v", snapshots.get(subject))
+    reading = Reading(subject, boond("company", company), tracked, "v")
+    snapshots.claim(reading, snapshots.get(subject))
 
 
 def test_the_enrichment_notes_of_the_week_come_with_the_map(

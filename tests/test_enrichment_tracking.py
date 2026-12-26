@@ -2,6 +2,7 @@
 
 import asyncio
 import html
+from dataclasses import replace
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
@@ -12,11 +13,15 @@ from botocore.exceptions import ClientError
 from lead_fakes import FakeLeadReader, engagement, prospecting
 from partner import DEMO_SETTINGS, SETTINGS
 
-from boond_partner_central.enrichment_tracking import (
-    EnrichmentNotes,
+from boond_partner_central import enrichment_tracking
+from boond_partner_central.enrichment_snapshots import (
     EnrichmentSnapshots,
+    Reading,
     changes,
     fingerprint,
+)
+from boond_partner_central.enrichment_tracking import (
+    EnrichmentNotes,
     note_enrichment,
     recent_changes,
 )
@@ -38,6 +43,11 @@ TODAY = date(2026, 12, 26)
 VALIDATOR = boond("resource", 1)
 ACCOUNT = partner_central("account", "cust-acc-1")
 LATER = "2026-12-20T10:00:00+00:00"
+
+
+@pytest.fixture(autouse=True)
+def today(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(enrichment_tracking, "_today", lambda: TODAY)
 
 
 class Reader(FakeLeadReader):
@@ -64,16 +74,9 @@ def run(
 ) -> EnrichmentNotes:
     store = MappingStore(table)
     queue = BoondReviewQueue(api)
+    limited = replace(settings, enrichment_notes_per_run=max_notes)
     return asyncio.run(
-        note_enrichment(
-            store,
-            queue,
-            reader,  # type: ignore[arg-type]
-            settings,
-            validator,
-            TODAY,
-            max_notes=max_notes,
-        )
+        note_enrichment(store, queue, reader, limited, validator)  # type: ignore[arg-type]
     )
 
 
@@ -325,11 +328,11 @@ def test_change_lines_name_old_and_new_values() -> None:
 def test_a_claim_on_a_stale_enrichment_is_refused(table: "Table") -> None:
     snapshots = EnrichmentSnapshots(table)
     company = boond("company", 7540)
-    assert snapshots.claim(ACCOUNT, company, {"solution": "Medium"}, "v1", None)
+    assert snapshots.claim(Reading(ACCOUNT, company, {"solution": "Medium"}, "v1"), None)
     stale = snapshots.get(ACCOUNT)
-    assert snapshots.claim(ACCOUNT, company, {"solution": "High"}, "v2", stale)
-    assert not snapshots.claim(ACCOUNT, company, {"solution": "Low"}, "v3", stale)
-    assert not snapshots.claim(ACCOUNT, company, {"solution": "Low"}, "v3", None)
+    assert snapshots.claim(Reading(ACCOUNT, company, {"solution": "High"}, "v2"), stale)
+    assert not snapshots.claim(Reading(ACCOUNT, company, {"solution": "Low"}, "v3"), stale)
+    assert not snapshots.claim(Reading(ACCOUNT, company, {"solution": "Low"}, "v3"), None)
 
 
 def test_other_table_errors_are_raised() -> None:
@@ -341,7 +344,7 @@ def test_other_table_errors_are_raised() -> None:
 
     snapshots = EnrichmentSnapshots(Broken())  # type: ignore[arg-type]
     with pytest.raises(ClientError):
-        snapshots.claim(ACCOUNT, boond("company", 1), {}, "v1", None)
+        snapshots.claim(Reading(ACCOUNT, boond("company", 1), {}, "v1"), None)
 
 
 def test_recent_changes_list_the_notes_of_the_last_days(table: "Table") -> None:
@@ -349,8 +352,8 @@ def test_recent_changes_list_the_notes_of_the_last_days(table: "Table") -> None:
     snapshots = EnrichmentSnapshots(table, clock=lambda: next(clock))
     company = boond("company", 7540)
     other = partner_central("account", "cust-acc-2")
-    snapshots.claim(other, company, {"solution": "Low"}, "v1", None)  # 10/12: too old
-    snapshots.claim(ACCOUNT, company, {"solution": "High"}, "v1", None)
+    snapshots.claim(Reading(other, company, {"solution": "Low"}, "v1"), None)  # 10/12: too old
+    snapshots.claim(Reading(ACCOUNT, company, {"solution": "High"}, "v1"), None)
     store = MappingStore(table)
 
     (change,) = recent_changes(store, date(2026, 12, 19))
@@ -363,8 +366,8 @@ def test_recent_changes_list_the_notes_of_the_last_days(table: "Table") -> None:
     assert change.lines == ("Premier enrichissement AWS",)
     lead = partner_central("lead", "eng-1")
     first = EnrichmentSnapshots(table, clock=lambda: "2026-12-25T08:00:00+00:00")
-    first.claim(lead, company, {"solution": "Low"}, "v1", None)
-    first.claim(lead, company, {"solution": "High"}, "v2", first.get(lead))
+    first.claim(Reading(lead, company, {"solution": "Low"}, "v1"), None)
+    first.claim(Reading(lead, company, {"solution": "High"}, "v2"), first.get(lead))
     latest = recent_changes(store, date(2026, 12, 19))[0]
     assert (latest.what, latest.lines) == ("lead eng-1", ("Score de solution : Low → High",))
 
@@ -372,7 +375,9 @@ def test_recent_changes_list_the_notes_of_the_last_days(table: "Table") -> None:
 def test_recent_changes_follow_every_page(table: "Table") -> None:
     snapshots = EnrichmentSnapshots(table, clock=lambda: "2026-12-24T08:00:00+00:00")
     for n in range(3):
-        snapshots.claim(partner_central("account", f"a{n}"), boond("company", n), {}, "v1", None)
+        snapshots.claim(
+            Reading(partner_central("account", f"a{n}"), boond("company", n), {}, "v1"), None
+        )
     pages = iter([1, 1, 1])
     original = table.query
 

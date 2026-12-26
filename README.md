@@ -85,14 +85,14 @@ again in a new note.
 
 | Module | Role |
 |---|---|
-| `settings` | `Settings`: what belongs to the partner (name, Boond state to ACE stage map, solution, Boond AWS tool, account map scope, customer account prefix) |
+| `settings` | `Settings`: what belongs to the partner (name, Boond state to ACE stage map, solution, Boond AWS tool, account map scope, customer account prefix, enrichment notes per run) |
 | `partner_central`, `partner_central_reader`, `fields` | Partner Central access (`PartnerCentralAccess`: region, catalog, optional role to assume) and paginated reads |
 | `boond_records`, `boond_companies`, `matching` | Boond reads through MCP, and scoring of Boond records against Partner Central |
 | `ace_candidates`, `ace_draft`, `ace_write` | Boond opportunities to declare, ACE drafts, ACE writes after both validations |
 | `leads`, `lead_boond` | Partner Central leads, and their creation in Boond once validated |
 | `hygiene`, `pipeline_write` | Pipeline gaps, and the update of ACE once a fix is validated |
 | `account_map`, `account_sources`, `account_report` | Account map and its Markdown report |
-| `customer_accounts`, `enrichment_tracking` | Partner Central customer accounts, and their AWS enrichment noted in Boond over time |
+| `customer_accounts`, `enrichment_tracking`, `enrichment_snapshots` | Partner Central customer accounts, their AWS enrichment noted in Boond over time, and what was last noted (in the table) |
 | `mappings` | DynamoDB table of links and proposals |
 | `review`, `review_queue`, `confirmation` | First validation (Boond flags) and second validation (Partner Central approval relayed through Boond) |
 | `journal` | JSON run log, without client data |

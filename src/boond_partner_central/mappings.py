@@ -316,7 +316,7 @@ class MappingStore:
 
     @property
     def table(self) -> "Table":
-        """The table, for what it also keeps (``enrichment_tracking``)."""
+        """The table, for what it also keeps (``enrichment_snapshots``)."""
         return self._table
 
     def propose(

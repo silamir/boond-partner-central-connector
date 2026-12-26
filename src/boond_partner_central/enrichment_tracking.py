@@ -14,29 +14,24 @@ Partner Central is newer than the last one seen. The first time, its enrichment 
 recorded: the note posted when the lead was written already holds it. Afterwards, a change of
 its enrichment gets a dated note on the linked Boond company.
 
-**The table** keeps, per account or lead (``pk`` = its reference, ``sk`` = ``enrichment``),
-the tracked values last reported to Boond, the previous ones, the Boond company and the
-dates: AWS codes and scores only, never customer data. A note is claimed in the table before
-it is posted (conditional write on the previous values): two runs never post the same change
-twice. If Boond refuses the note, the claim is undone and the next run tries again.
+**The table** keeps what was last reported to Boond for each account or lead
+(``enrichment_snapshots``): a note is claimed there before it is posted, so two runs never
+post the same change twice.
 
 **No validation**: nothing is written to Partner Central, only notes without a flag in Boond,
-like the reports of the other writes. ``MAX_NOTES`` bounds the notes of one run; the next run
-posts the others, oldest accounts first.
+like the reports of the other writes. ``Settings.enrichment_notes_per_run`` bounds the notes
+of one run; the next run posts the others, oldest accounts first.
 
 ``recent_changes`` gives the changes of the last days to the account map, and through it to
 the Monday digest.
 """
 
 import asyncio
-import hashlib
-import json
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
-from typing import TYPE_CHECKING, Any, Final
+from typing import Any, Final
 
-from boto3.dynamodb.conditions import Key
 from botocore.exceptions import BotoCoreError, ClientError
 from mcp.shared.exceptions import MCPError
 
@@ -44,65 +39,23 @@ from boond_partner_central import journal
 from boond_partner_central.account_sources import flag_id, flagged_companies
 from boond_partner_central.boond_records import BoondReadError
 from boond_partner_central.customer_accounts import CustomerAccount, EnrichmentStatus, score_label
-from boond_partner_central.leads import Enrichment, Lead, version_of
-from boond_partner_central.mappings import (
-    BY_PARTNER_CENTRAL_INDEX,
-    PARTITION_KEY,
-    SORT_KEY,
-    MappingStore,
-    Ref,
-    partner_central,
+from boond_partner_central.enrichment_snapshots import (
+    EnrichmentSnapshots,
+    Reading,
+    Snapshot,
+    changes,
+    fingerprint,
 )
+from boond_partner_central.leads import Enrichment, Lead, version_of
+from boond_partner_central.mappings import MappingStore, Ref, partner_central
 from boond_partner_central.partner_central_reader import PartnerCentralReader
 from boond_partner_central.review_queue import Anchor, BoondReviewQueue, ReviewError
 from boond_partner_central.settings import Settings
-
-if TYPE_CHECKING:
-    from types_boto3_dynamodb.service_resource import Table
-
-SNAPSHOT: Final = "enrichment"
-"""Sort key of the enrichment last reported in Boond for an account or a lead."""
-MAX_NOTES: Final = 100
-"""Notes posted in Boond by one run, at most."""
-
-LABELS: Final = {
-    "status": "Statut AWS",
-    "planning": "Plan de compte avec AWS",
-    "solution": "Score de solution",
-    "marketplace": "Score Marketplace",
-    "readiness": "Maturité du lead",
-    "category": "Catégorie de solution",
-    "segment": "Segment",
-}
-"""Tracked values, in the order of the change lines."""
 
 FOOTER: Final = (
     "Note de Boond Co-sell Copilot, sans décision à prendre : rien n'est écrit dans "
     "Partner Central."
 )
-
-
-def _now() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
-
-
-def fingerprint(tracked: Mapping[str, Any]) -> str:
-    """Short fingerprint of the tracked values, to compare them in a condition."""
-    text = json.dumps(tracked, sort_keys=True, ensure_ascii=False)
-    return hashlib.sha256(text.encode()).hexdigest()[:32]
-
-
-def changes(previous: Mapping[str, Any], current: Mapping[str, Any]) -> list[str]:
-    """What changed between two sets of tracked values, for the salesperson."""
-    lines = []
-    for key, label in LABELS.items():
-        before, after = str(previous.get(key) or ""), str(current.get(key) or "")
-        if before != after:
-            lines.append(f"{label} : {before or '—'} → {after or '—'}")
-    old, new = set(previous.get("programs") or []), set(current.get("programs") or [])
-    lines += [f"Nouveau programme éligible : {program}" for program in sorted(new - old)]
-    lines += [f"N'est plus éligible au programme : {program}" for program in sorted(old - new)]
-    return lines
 
 
 def lead_tracked(enrichment: Enrichment) -> dict[str, Any]:
@@ -115,159 +68,6 @@ def lead_tracked(enrichment: Enrichment) -> dict[str, Any]:
         "category": enrichment.solution_category,
         "segment": enrichment.segment,
     }
-
-
-@dataclass(frozen=True)
-class Snapshot:
-    """Enrichment last reported in Boond for an account or a lead."""
-
-    ref: Ref
-    company: Ref
-    tracked: Mapping[str, Any]
-    fingerprint: str
-    version: str
-    """Modification date in Partner Central when it was read."""
-    noted_at: str | None
-    """Date of the last note; none for a lead recorded without a note."""
-    previous: Mapping[str, Any] | None = None
-    changed_at: str | None = None
-    """Date of the last note: first enrichment or change."""
-
-    @property
-    def change_lines(self) -> list[str]:
-        if self.previous is None:
-            return ["Premier enrichissement AWS"]
-        return changes(self.previous, self.tracked)
-
-
-def _snapshot(item: Mapping[str, Any]) -> Snapshot:
-    return Snapshot(
-        ref=Ref.parse(item[PARTITION_KEY]),
-        company=Ref.parse(item["company"]),
-        tracked=item["tracked"],
-        fingerprint=item["fingerprint"],
-        version=item["version"],
-        noted_at=item.get("noted_at"),
-        previous=item.get("previous"),
-        changed_at=item.get("changed_at"),
-    )
-
-
-class EnrichmentSnapshots:
-    """The enrichments last reported in Boond, kept in the links and proposals table."""
-
-    def __init__(self, table: "Table", clock: Callable[[], str] = _now) -> None:
-        self._table = table
-        self._clock = clock
-
-    def get(self, ref: Ref) -> Snapshot | None:
-        key = {PARTITION_KEY: ref.key, SORT_KEY: SNAPSHOT}
-        item = self._table.get_item(Key=key, ConsistentRead=True).get("Item")
-        return _snapshot(item) if item else None
-
-    def claim(
-        self,
-        ref: Ref,
-        company: Ref,
-        tracked: Mapping[str, Any],
-        version: str,
-        previous: Snapshot | None,
-        *,
-        noted: bool = True,
-    ) -> bool:
-        """Record ``tracked`` if the table still holds ``previous``; ``False`` otherwise.
-
-        ``noted``: a note is posted for it (first enrichment or change).
-        """
-        now = self._clock()
-        item: dict[str, Any] = {
-            PARTITION_KEY: ref.key,
-            SORT_KEY: SNAPSHOT,
-            "company": company.key,
-            "tracked": dict(tracked),
-            "fingerprint": fingerprint(tracked),
-            "version": version,
-        }
-        if noted:
-            item |= {"noted_at": now, "changed_at": now}
-            if previous is not None:
-                item["previous"] = dict(previous.tracked)
-        try:
-            if previous is None:
-                self._table.put_item(Item=item, ConditionExpression="attribute_not_exists(pk)")
-            else:
-                self._table.put_item(
-                    Item=item,
-                    ConditionExpression="fingerprint = :before",
-                    ExpressionAttributeValues={":before": previous.fingerprint},
-                )
-        except ClientError as error:
-            if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
-                return False
-            raise
-        return True
-
-    def release(self, ref: Ref, claimed: Mapping[str, Any], previous: Snapshot | None) -> None:
-        """Undo a claim whose note could not be posted: the next run tries again."""
-        values = {":claimed": fingerprint(claimed)}
-        if previous is None:
-            self._table.delete_item(
-                Key={PARTITION_KEY: ref.key, SORT_KEY: SNAPSHOT},
-                ConditionExpression="fingerprint = :claimed",
-                ExpressionAttributeValues=values,
-            )
-            return
-        item: dict[str, Any] = {
-            PARTITION_KEY: ref.key,
-            SORT_KEY: SNAPSHOT,
-            "company": previous.company.key,
-            "tracked": dict(previous.tracked),
-            "fingerprint": previous.fingerprint,
-            "version": previous.version,
-        }
-        optional = {
-            "noted_at": previous.noted_at,
-            "changed_at": previous.changed_at,
-            "previous": dict(previous.previous) if previous.previous is not None else None,
-        }
-        item |= {name: value for name, value in optional.items() if value is not None}
-        self._table.put_item(
-            Item=item,
-            ConditionExpression="fingerprint = :claimed",
-            ExpressionAttributeValues=values,
-        )
-
-    def seen(self, ref: Ref, version: str) -> None:
-        """Note that ``version`` was read, with no change to report."""
-        self._table.update_item(
-            Key={PARTITION_KEY: ref.key, SORT_KEY: SNAPSHOT},
-            UpdateExpression="SET version = :version",
-            ConditionExpression="attribute_exists(pk)",
-            ExpressionAttributeValues={":version": version},
-        )
-
-    def all(self) -> dict[Ref, Snapshot]:
-        """Every enrichment last reported in Boond, read once per run (``by-partner-central``).
-
-        The index may lag a few seconds behind the table: a claim on a stale value fails, and
-        the next run tries again.
-        """
-        kwargs: dict[str, Any] = {
-            "IndexName": BY_PARTNER_CENTRAL_INDEX,
-            "KeyConditionExpression": Key(SORT_KEY).eq(SNAPSHOT),
-        }
-        found: dict[Ref, Snapshot] = {}
-        while True:
-            page = self._table.query(**kwargs)
-            found.update((s.ref, s) for s in map(_snapshot, page["Items"]))
-            if "LastEvaluatedKey" not in page:
-                return found
-            kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
-
-    def recent_changes(self, since: str) -> list[Snapshot]:
-        """Notes posted since ``since`` (ISO 8601), most recent first."""
-        found = [s for s in self.all().values() if (s.changed_at or "") >= since]
-        return sorted(found, key=lambda snapshot: snapshot.changed_at or "", reverse=True)
 
 
 @dataclass
@@ -288,7 +88,7 @@ class EnrichmentNotes:
     failed: list[str] = field(default_factory=list)
     """Notes refused by Boond: tried again by the next run."""
     more: bool = False
-    """``MAX_NOTES`` reached: the next run goes on."""
+    """``Settings.enrichment_notes_per_run`` reached: the next run goes on."""
 
     @property
     def noted(self) -> int:
@@ -311,14 +111,18 @@ async def post_note(
     return await queue.post_report(Anchor(validator), lines)
 
 
+def _today() -> date:
+    return datetime.now(UTC).date()
+
+
 @dataclass
 class _Tracker:
     snapshots: EnrichmentSnapshots
     store: MappingStore
     queue: BoondReviewQueue
     validator: Ref | None
-    today: date
     max_notes: int
+    today: date = field(default_factory=_today)
     done: EnrichmentNotes = field(default_factory=EnrichmentNotes)
 
     @property
@@ -334,45 +138,34 @@ class _Tracker:
         return False
 
     async def note(
-        self,
-        ref: Ref,
-        company: Ref,
-        tracked: Mapping[str, Any],
-        version: str,
-        title: str,
-        body: list[str],
-        previous: Snapshot | None,
+        self, reading: Reading, title: str, body: list[str], previous: Snapshot | None
     ) -> None:
         """Post a dated note: first enrichment, or change since ``previous``."""
-        claimed = await asyncio.to_thread(
-            self.snapshots.claim, ref, company, tracked, version, previous
-        )
-        if not claimed:
+        if not await asyncio.to_thread(self.snapshots.claim, reading, previous):
             self.done.unchanged += 1  # another run has just noted it
             return
-        found = [] if previous is None else changes(previous.tracked, tracked)
-        kind = "first" if previous is None else "changed"
+        found = [] if previous is None else changes(previous.tracked, reading.tracked)
         heading = "évolution de l'enrichissement AWS" if previous else "enrichissement AWS"
         lines = [
             f"Co-sell AWS · {heading} au {self.today:%d/%m/%Y}",
-            f"Société Boond {company.id} · {title}.",
+            f"Société Boond {reading.company.id} · {title}.",
             *([*found, ""] if found else []),
             *body,
             "",
             FOOTER,
         ]
         try:
-            await post_note(self.queue, company, self.validator, lines)
+            await post_note(self.queue, reading.company, self.validator, lines)
         except NOTE_ERRORS:
-            await asyncio.to_thread(self.snapshots.release, ref, tracked, previous)
-            self.done.failed.append(ref.key)
+            await asyncio.to_thread(self.snapshots.release, reading.ref, reading.tracked, previous)
+            self.done.failed.append(reading.ref.key)
             return
-        (self.done.first if previous is None else self.done.changed).append(ref.key)
+        (self.done.first if previous is None else self.done.changed).append(reading.ref.key)
         journal.record(
             "enrichment.noted",
-            subject=ref.key,
-            company=company.key,
-            kind=kind,
+            subject=reading.ref.key,
+            company=reading.company.key,
+            kind="first" if previous is None else "changed",
             changes=len(found),
         )
 
@@ -394,6 +187,36 @@ def _in_scope(company: Ref, scope: frozenset[Ref] | None) -> bool:
     return scope is None or company in scope
 
 
+async def _account_company(tracker: _Tracker, account: CustomerAccount, prefix: str) -> Ref | None:
+    """Boond company of an account: by its partner identifier, else by a written link."""
+    company = account.boond_company(prefix)
+    if company is not None:
+        return company
+    return await asyncio.to_thread(_linked_company, tracker.store, account.ref)
+
+
+def _promise(account: CustomerAccount) -> list[str]:
+    if not account.promising:
+        return []
+    reasons = ", ".join(account.enrichment.reasons())
+    return [f"AWS juge ce compte prometteur ({reasons}) : une piste de co-sell à ouvrir."]
+
+
+async def _account(
+    tracker: _Tracker, account: CustomerAccount, company: Ref, previous: Snapshot | None
+) -> None:
+    """Note an enriched account of ``company`` if its tracked values changed."""
+    tracked = account.tracked()
+    if tracker.unchanged(previous, tracked) or tracker.done.more:
+        return
+    await tracker.note(
+        Reading(account.ref, company, tracked, account.version),
+        f"compte client Partner Central {account.ref.id}",
+        account.lines()[1:] + _promise(account),
+        previous,
+    )
+
+
 async def _accounts(
     tracker: _Tracker,
     reader: PartnerCentralReader,
@@ -403,36 +226,31 @@ async def _accounts(
 ) -> None:
     for summary in await asyncio.to_thread(reader.list_customer_accounts):
         account = CustomerAccount.from_payload(summary)
-        company = account.boond_company(settings.account_prefix)
-        if company is None:
-            company = await asyncio.to_thread(_linked_company, tracker.store, account.ref)
+        company = await _account_company(tracker, account, settings.account_prefix)
         if company is None or not _in_scope(company, scope):
             tracker.done.unlinked += 1
-            continue
-        if account.status == EnrichmentStatus.PENDING:
+        elif account.status == EnrichmentStatus.PENDING:
             tracker.done.pending += 1
-            continue
-        tracked, previous = account.tracked(), known.get(account.ref)
-        if tracker.unchanged(previous, tracked):
-            continue
-        if tracker.done.more:
-            return
-        await tracker.note(
-            account.ref,
-            company,
-            tracked,
-            account.version,
-            f"compte client Partner Central {account.ref.id}",
-            account.lines()[1:] + _promise(account),
-            previous,
-        )
+        else:
+            await _account(tracker, account, company, known.get(account.ref))
 
 
-def _promise(account: CustomerAccount) -> list[str]:
-    if not account.promising:
-        return []
-    reasons = ", ".join(account.enrichment.reasons())
-    return [f"AWS juge ce compte prometteur ({reasons}) : une piste de co-sell à ouvrir."]
+async def _lead(
+    tracker: _Tracker, reader: PartnerCentralReader, read: Reading, previous: Snapshot | None
+) -> None:
+    """Record, then note, the enrichment of a lead read again (``read`` without values)."""
+    details = Lead.from_engagement(await asyncio.to_thread(reader.get_lead, read.ref.id))
+    reading = replace(read, tracked=lead_tracked(details.enrichment))
+    if previous is None:
+        # The note posted when the lead was written to Boond already holds it.
+        claim = tracker.snapshots.claim
+        if await asyncio.to_thread(claim, reading, None, noted=False):
+            tracker.done.recorded += 1
+    elif tracker.unchanged(previous, reading.tracked):
+        await asyncio.to_thread(tracker.snapshots.seen, reading.ref, reading.version)
+    elif not tracker.done.more:
+        title = f"lead Partner Central {reading.ref.id}"
+        await tracker.note(reading, title, details.enrichment.lines(), previous)
 
 
 async def _leads(
@@ -444,33 +262,11 @@ async def _leads(
     for summary in await asyncio.to_thread(reader.list_leads):
         lead = partner_central("lead", str(summary["Id"]))
         company = await asyncio.to_thread(_linked_company, tracker.store, lead)
+        version, previous = version_of(summary), known.get(lead)
         if company is None or not _in_scope(company, scope):
             continue
-        version, previous = version_of(summary), known.get(lead)
-        if previous is not None and previous.version >= version:
-            continue
-        details = Lead.from_engagement(await asyncio.to_thread(reader.get_lead, lead.id))
-        tracked = lead_tracked(details.enrichment)
-        if previous is None:
-            # The note posted when the lead was written to Boond already holds it.
-            claim = tracker.snapshots.claim
-            if await asyncio.to_thread(claim, lead, company, tracked, version, None, noted=False):
-                tracker.done.recorded += 1
-            continue
-        if tracker.unchanged(previous, tracked):
-            await asyncio.to_thread(tracker.snapshots.seen, lead, version)
-            continue
-        if tracker.done.more:
-            return
-        await tracker.note(
-            lead,
-            company,
-            tracked,
-            version,
-            f"lead Partner Central {lead.id}",
-            details.enrichment.lines(),
-            previous,
-        )
+        if previous is None or previous.version < version:
+            await _lead(tracker, reader, Reading(lead, company, {}, version), previous)
 
 
 READ_ERRORS = (BotoCoreError, ClientError, MCPError, BoondReadError)
@@ -483,14 +279,15 @@ async def note_enrichment(
     reader: PartnerCentralReader,
     settings: Settings,
     validator: Ref | None,
-    today: date,
-    *,
-    max_notes: int = MAX_NOTES,
 ) -> EnrichmentNotes:
-    """Note in Boond the AWS enrichment of the customer accounts and leads, and its changes."""
-    tracker = _Tracker(EnrichmentSnapshots(store.table), store, queue, validator, today, max_notes)
+    """Note in Boond the AWS enrichment of the customer accounts and leads, and its changes.
+
+    At most ``Settings.enrichment_notes_per_run`` notes; the next run posts the others.
+    """
+    snapshots = EnrichmentSnapshots(store.table)
+    tracker = _Tracker(snapshots, store, queue, validator, settings.enrichment_notes_per_run)
     scope = await _scope(queue, settings)
-    known = await asyncio.to_thread(tracker.snapshots.all)
+    known = await asyncio.to_thread(snapshots.all)
     await _accounts(tracker, reader, settings, scope, known)
     await _leads(tracker, reader, scope, known)
     return tracker.done
