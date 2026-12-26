@@ -16,6 +16,47 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+## [0.3.0](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.3.0) - 2026-12-26
+
+### Ajouté
+
+- Comptes clients Partner Central (`customer_accounts`) : statut AWS
+  (`ENRICHED`, `NO_MATCH_FOUND`, `ACTION_REQUIRED`…) et enrichissement (plan de
+  compte, programmes éligibles, scores de solution et Marketplace, catégorie,
+  profil). L'identifiant partenaire `BOOND-CSOC<id>` (`Settings.account_prefix`)
+  relie un compte à sa société Boond sans rapprochement.
+  `PartnerCentralReader.list_customer_accounts` et `get_customer_account`.
+- Carte des comptes : statut « Compte AWS à activer » (prospect croisé), pour
+  une société qu'AWS juge prometteuse sans co-sell en cours ; colonne des
+  comptes clients et évolutions de l'enrichissement des sept derniers jours
+  (`enrichment_updates`), que la synthèse du lundi résume.
+- Enrichissement AWS noté dans Boond (`enrichment_tracking`,
+  `enrichment_snapshots`) : une note datée sans flag sur la société au premier
+  enrichissement d'un compte client, puis une note seulement quand une valeur
+  suivie change ; de même pour les leads déjà écrits. Au plus
+  `Settings.enrichment_notes_per_run` notes par run.
+- Envoi par lot des sociétés Boond vers Partner Central, comme comptes clients
+  (`account_batches`, `account_push`) : sociétés aux états de
+  `Settings.push_company_states`, par lots de `Settings.push_batch_size`. Une
+  validation dans Boond par lot, puis la confirmation de la liste exacte des
+  comptes (validation n° 2), après laquelle le connecteur appelle lui-même
+  `CreateCustomerAccount`, avec un jeton d'idempotence. Désactivé par défaut.
+- Journal : `enrichment.noted`, `enrichment.failed` et `account_push.failed`,
+  les deux derniers comptés par l'alarme d'erreurs.
+
+### Modifié
+
+- `build_account_map` lit aussi les comptes clients : le lecteur Partner
+  Central doit fournir `list_customer_accounts`, et le rôle
+  `SearchCustomerAccounts` (`docs/partner-central-policy.json`).
+- `sync_decisions` applique la décision d'une action Boond à toutes les
+  propositions qu'elle porte (un lot).
+- `Confirmation` accepte une écriture directe : session Partner Central vide,
+  sans appel d'outil (`Confirmation.direct`). `sync_confirmations` l'ignore.
+- Garde-fou AGT-05 : `CreateCustomerAccount`, dans `account_push` seulement,
+  est la seule écriture directe dans l'API Selling, et seulement après les deux
+  validations.
+
 ## [0.2.0](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.2.0) - 2026-12-22
 
 ### Ajouté
