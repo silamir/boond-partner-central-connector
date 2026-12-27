@@ -25,11 +25,13 @@ filtering on it follows a run from end to end. The events:
     (SES ID and number of recipients, never the addresses or the text);
 - ``desktop.listed``, ``desktop.decided``, ``desktop.rejected``, ``desktop.failed``: the
     Claude Desktop tools. A decision carries the person's Cognito ID (``user``), never
-    their address.
+    their address;
+- ``reminder.failed``: decisions left without an answer could not be recalled to the person
+    in charge.
 
 ``run.failed``, ``proposal.error``, ``digest.failed``, ``account_map.failed``,
-``enrichment.failed``, ``invitation.failed``, ``account_push.failed`` and ``desktop.failed``
-are at ``ERROR`` level: a CloudWatch alarm counts them (in the agent runtime stack
+``enrichment.failed``, ``invitation.failed``, ``account_push.failed``, ``desktop.failed`` and
+``reminder.failed`` are at ``ERROR`` level: a CloudWatch alarm counts them (in the agent runtime stack
 of the deployment).
 """
 
@@ -52,6 +54,7 @@ ERROR_EVENTS: Final = frozenset(
         "invitation.failed",
         "account_push.failed",
         "desktop.failed",
+        "reminder.failed",
     }
 )
 """Events at ``ERROR`` level, counted by the alarm."""
