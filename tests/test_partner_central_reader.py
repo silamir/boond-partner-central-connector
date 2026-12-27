@@ -253,12 +253,12 @@ def test_list_customer_accounts_reads_every_page_oldest_change_first(
     selling.add_response(
         "search_customer_accounts",
         {"CustomerAccountSummaries": [account_summary("cust-acc-1")], "NextToken": "t1"},
-        {"Catalog": SANDBOX, "Sort": ACCOUNT_SORT},
+        {"Catalog": SANDBOX, "Sort": ACCOUNT_SORT, "MaxResults": 100},
     )
     selling.add_response(
         "search_customer_accounts",
         {"CustomerAccountSummaries": [account_summary("cust-acc-2")]},
-        {"Catalog": SANDBOX, "Sort": ACCOUNT_SORT, "NextToken": "t1"},
+        {"Catalog": SANDBOX, "Sort": ACCOUNT_SORT, "MaxResults": 100, "NextToken": "t1"},
     )
 
     result = reader.list_customer_accounts()
@@ -275,7 +275,7 @@ def test_list_customer_accounts_keeps_the_changes_since_a_date(
     selling.add_response(
         "search_customer_accounts",
         {"CustomerAccountSummaries": [account_summary("cust-acc-2")]},
-        {"Catalog": SANDBOX, "Sort": ACCOUNT_SORT, "Filter": since},
+        {"Catalog": SANDBOX, "Sort": ACCOUNT_SORT, "MaxResults": 100, "Filter": since},
     )
 
     result = reader.list_customer_accounts(modified_since="2026-12-17T09:30:00+00:00")

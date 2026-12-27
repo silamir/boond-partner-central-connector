@@ -9,6 +9,11 @@ new dated note is posted only when a tracked value changes (``CustomerAccount.tr
 status, account planning, scores, programs, category, segment); it starts with what changed.
 An account still ``PENDING`` waits for the next run.
 
+**Delay.** Partner Central publishes no event about customer accounts, so the full reading is
+the only way to see a change. It is cheap, because a search returns the enrichment with the
+account: one call per 100 accounts. A change is therefore noted by the next nightly run, or
+by a later one when more than ``Settings.enrichment_notes_per_run`` notes are waiting.
+
 **Leads.** A lead already written to Boond is read again when its modification date in
 Partner Central is newer than the last one seen. The first time, its enrichment is only
 recorded: the note posted when the lead was written already holds it. Afterwards, a change of

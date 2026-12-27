@@ -31,6 +31,10 @@ RETRIES = Config(retries={"mode": "adaptive", "total_max_attempts": 10})
 
 LEAD_CONTEXT: Final = "Lead"
 
+ACCOUNT_PAGE_SIZE: Final = 100
+"""Customer accounts per page, the most ``SearchCustomerAccounts`` returns (20 by default):
+each run reads every account, so larger pages mean five times fewer calls."""
+
 
 def plain(value: Any) -> Any:
     """JSON-compatible copy of a boto3 response: dates in ISO 8601."""
@@ -165,7 +169,7 @@ class PartnerCentralReader:
         kwargs: dict[str, Any] = {
             "Catalog": self._catalog,
             "Sort": {"SortBy": "LAST_MODIFIED_DATE", "SortOrder": "ASCENDING"},
-            "PaginationConfig": _pagination(limit),
+            "PaginationConfig": {**_pagination(limit), "PageSize": ACCOUNT_PAGE_SIZE},
         }
         if modified_since:
             since = datetime.fromisoformat(modified_since)
