@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
 import boto3
@@ -21,7 +22,7 @@ from boond_partner_central.agent.map_tools import AccountMaps
 from boond_partner_central.agent.prompts import Mode, system_prompt
 from boond_partner_central.agent.tools import Proposals
 from boond_partner_central.mappings import MappingStore
-from boond_partner_central.settings import Settings
+from boond_partner_central.settings import Scope, Settings
 
 if TYPE_CHECKING:
     from types_boto3_dynamodb.service_resource import Table
@@ -139,6 +140,13 @@ def test_claude_reads_boond_but_never_writes_to_it(table: "Table") -> None:
     assert "boond___boond_opportunities_update" not in names
     assert {"propose", "pc_assistant", "account_map", "pipeline_gaps"} <= set(names)
     assert "pending_invitations" in names
+
+
+def test_the_toolbox_puts_the_proposals_in_the_scope_of_the_settings(table: "Table") -> None:
+    box = toolbox(table)
+    scope = Scope(managers=(10,))
+    replace(box, settings=replace(SETTINGS, scope=scope)).tools(Mode.SYNC)
+    assert box.proposals.perimeter is not None and box.proposals.perimeter.scope == scope
 
 
 def test_a_digest_cannot_propose(table: "Table") -> None:

@@ -32,10 +32,10 @@ from boond_partner_central.account_sources import (
     BoondOpportunity,
     Companies,
     Sources,
-    flag_id,
     flagged_companies,
     open_opportunities,
 )
+from boond_partner_central.boond_records import flag_id
 from boond_partner_central.enrichment_tracking import NOTE_ERRORS
 from boond_partner_central.mappings import (
     BY_PARTNER_CENTRAL_INDEX,

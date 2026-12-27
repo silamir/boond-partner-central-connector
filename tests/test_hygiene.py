@@ -19,6 +19,7 @@ from boond_partner_central.hygiene import (
     state_labels,
 )
 from boond_partner_central.mappings import Action, MappingStore, Subject, boond, partner_central
+from boond_partner_central.settings import Scope
 
 if TYPE_CHECKING:
     from types_boto3_dynamodb.service_resource import Table
@@ -163,6 +164,22 @@ def link(store: MappingStore, boond_id: int, ace_id: str) -> None:
     store.propose(subject, "v1", target=target)
     store.validate(subject, "v1", "boond:action:1")
     store.mark_written(subject, "v1", target)
+
+
+def test_review_leaves_out_the_opportunities_out_of_scope(table: "Table") -> None:
+    store, boond_api = MappingStore(table), FakeBoond()
+    for ident, ace, manager in ((2987, "O1", 10), (2988, "O2", 11)):
+        link(store, ident, ace)
+        boond_api.opportunity_details(ident, state=11, updateDate=RECENT.isoformat())
+        boond_api.opportunities[str(ident)] = {"title": "", "tools": [], "manager": manager}
+    reader = FakeReader(
+        summary("O1", "Qualified", RECENT),
+        summary("O2", "Qualified", RECENT),
+        summary("O3", "Prospect", OLD),
+    )
+    settings = replace(SETTINGS, scope=Scope(managers=(10,)))
+    reviews = asyncio.run(review_pipeline(reader, store, boond_api, NOW, settings))  # type: ignore[arg-type]
+    assert [review.ace.ref.id for review in reviews] == ["O1", "O3"]
 
 
 def test_review_compares_linked_pairs_and_flags_dormant_unlinked_ones(table: "Table") -> None:

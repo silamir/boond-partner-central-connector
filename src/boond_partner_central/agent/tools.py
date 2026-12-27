@@ -44,6 +44,7 @@ from boond_partner_central.mappings import Action, MappingStore, Ref, Subject, S
 from boond_partner_central.partner_central_reader import PartnerCentralReader, plain
 from boond_partner_central.review import propose_for_review
 from boond_partner_central.review_queue import BoondReviewQueue, Draft, ReviewError, ToolCaller
+from boond_partner_central.scope import Perimeter
 
 MAX_LIST = 100
 
@@ -297,11 +298,14 @@ class Proposals:
     """Partner Central catalog of the deployment, for the ACE drafts."""
     solution: str = DEFAULT_SOLUTION
     """Partner solution declared in the ACE drafts (``Settings.solution``)."""
+    perimeter: Perimeter | None = None
+    """Records that may receive a proposal (``Settings.scope``); set by the toolbox."""
     today: Callable[[], date] = field(default=lambda: datetime.now(UTC).date())
     recorded: list[dict[str, Any]] = field(default_factory=list)
 
     async def record(self, draft: Draft) -> str:
-        """Note the proposal; outside a dry run, put it in Boond."""
+        """Note the proposal; outside a dry run, put it in Boond. Out of scope, refuse it."""
+        await self._check_scope(draft.subject.source)
         self.recorded.append(
             {
                 "action": draft.subject.action.value,
@@ -317,9 +321,25 @@ class Proposals:
             return "Proposition notée. Run à blanc : rien n'est enregistré ni posé dans Boond."
         return await _submit(self, draft)
 
+    async def _check_scope(self, source: Ref) -> None:
+        if self.perimeter is None:
+            return
+        try:
+            allowed = await self.perimeter.contains(source)
+        except (BoondReadError, MCPError) as error:
+            raise ToolError(f"périmètre illisible, rien n'est proposé : {error}") from error
+        if not allowed:
+            raise ToolError(
+                f"{source.key} est hors du périmètre réglé pour l'agent : rien n'est proposé, "
+                "passe à la suite"
+            )
+
 
 def candidate_tools(
-    client: ToolCaller, store: MappingStore, aws_tool: str = AWS_TOOL
+    client: ToolCaller,
+    store: MappingStore,
+    aws_tool: str = AWS_TOOL,
+    perimeter: Perimeter | None = None,
 ) -> list[BetaAsyncFunctionTool[Any]]:
     """Boond opportunities to declare in ACE (read only)."""
 
@@ -334,7 +354,9 @@ def candidate_tools(
         """
         try:
             found = await ace_candidates(client, store, aws_tool)
-        except (BoondSearchError, MCPError) as error:
+            if perimeter is not None:
+                found = [c for c in found if await perimeter.contains(c.opportunity)]
+        except (BoondSearchError, BoondReadError, MCPError) as error:
             raise ToolError(f"recherche Boond impossible : {error}") from error
         return as_json(
             [

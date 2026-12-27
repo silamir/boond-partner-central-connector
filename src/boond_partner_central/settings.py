@@ -13,6 +13,25 @@ from boond_partner_central.customer_accounts import DEFAULT_PREFIX
 
 
 @dataclass(frozen=True)
+class Scope:
+    """Boond records that may receive a proposal (``boond_partner_central.scope``).
+
+    Every criterion given must hold; within one criterion, one of the values is enough. An
+    empty scope restricts nothing.
+    """
+
+    managers: tuple[int, ...] = ()
+    """Boond resources in charge of the record (``mainManager``)."""
+    agencies: tuple[int, ...] = ()
+    """Boond agencies of the record."""
+    flag: str | None = None
+    """Name of a Boond flag that the record carries."""
+
+    def __bool__(self) -> bool:
+        return bool(self.managers or self.agencies or self.flag)
+
+
+@dataclass(frozen=True)
 class Settings:
     partner: str
     """Name of the AWS partner, quoted in Claude's prompt."""
@@ -33,6 +52,9 @@ class Settings:
 
     An account whose identifier follows it is linked to that Boond company with no matching.
     """
+    scope: Scope = Scope()
+    """Boond records that may receive a proposal: ACE declarations, matches and pipeline fixes.
+    Empty: no restriction."""
     enrichment_notes_per_run: int = 100
     """Notes of AWS enrichment posted in Boond by one run, at most; the next run goes on."""
     amount_ratio: float = 10

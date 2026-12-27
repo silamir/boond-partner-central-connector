@@ -67,3 +67,12 @@ def search_ids(text: str, kind: str) -> list[str]:
     """Return the IDs of the ``kind`` records on a search page, in order."""
     ids = [ident for found, ident in _SEARCH_ROW.findall(text) if found in ("", kind)]
     return list(dict.fromkeys(ids))
+
+
+async def flag_id(client: ToolCaller, name: str) -> int:
+    """Boond identifier of the flag ``name`` (``Settings.accounts_flag``, ``Settings.scope``)."""
+    text = await call(client, "boond_flags_search", {"keywords": name})
+    found = re.search(rf"^\[flag #(\d+)\] \| {re.escape(name)}$", text, re.MULTILINE)
+    if found is None:
+        raise BoondReadError(f"flag « {name} » absent de Boond")
+    return int(found.group(1))

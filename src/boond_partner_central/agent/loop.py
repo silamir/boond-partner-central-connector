@@ -34,6 +34,7 @@ from boond_partner_central.agent.tools import (
     partner_central_tools,
 )
 from boond_partner_central.partner_central_reader import PartnerCentralReader
+from boond_partner_central.scope import Perimeter
 from boond_partner_central.settings import Settings
 
 CLAUDE_MODEL = "anthropic.claude-opus-5-5"
@@ -112,9 +113,10 @@ class Toolbox:
     def tools(self, mode: Mode) -> list[BetaAsyncFunctionTool[Any]]:
         """Claude's tools for ``mode``: Boond reads, the agent's own tools, the AWS agent."""
         gateway, reader, proposals = self.gateway, self.reader, self.proposals
+        perimeter = proposals.perimeter = Perimeter(gateway, self.settings.scope)
         own_tools = [
             *partner_central_tools(reader),
-            *candidate_tools(gateway, proposals.store, self.settings.aws_tool),
+            *candidate_tools(gateway, proposals.store, self.settings.aws_tool, perimeter),
             *mapping_tools(proposals),
             *lead_tools_for(proposals, reader, gateway),
             *hygiene_tools(reader, proposals.store, gateway, self.settings),

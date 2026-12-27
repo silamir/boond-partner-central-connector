@@ -16,6 +16,15 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+### Ajouté
+
+- Périmètre facultatif des propositions (`Settings.scope`) : responsables, agences
+  ou flag Boond. Une déclaration ACE, un rapprochement ou une correction de
+  pipeline qui part d'une fiche hors périmètre est refusé, y compris si Claude
+  le demande. Un identifiant inconnu de Boond est une erreur. Sans
+  périmètre, rien ne change.
+- Événement de journal `reminder.failed`, au niveau `ERROR`.
+
 ## [0.4.1](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.4.1) - 2026-12-27
 
 ### Modifié

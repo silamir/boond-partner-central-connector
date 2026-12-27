@@ -163,15 +163,6 @@ async def open_opportunities(
     return list(found.values())
 
 
-async def flag_id(client: ToolCaller, name: str) -> int:
-    """Boond identifier of the flag ``name`` (``Settings.accounts_flag``)."""
-    text = await call(client, "boond_flags_search", {"keywords": name})
-    found = re.search(rf"^\[flag #(\d+)\] \| {re.escape(name)}$", text, re.MULTILINE)
-    if found is None:
-        raise BoondReadError(f"flag « {name} » absent de Boond")
-    return int(found.group(1))
-
-
 async def flagged_companies(client: ToolCaller, flag: int) -> list[Ref]:
     text = await call(
         client, "boond_companies_search", {"flags": [flag], "fields": ["name"], "pageSize": 500}
