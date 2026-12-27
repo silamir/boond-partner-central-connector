@@ -212,6 +212,8 @@ class FakeBoond:
         return result("\n".join([f"Total: {len(ids)} opportunité(s)", "", *lines]))
 
     def _boond_opportunities_search(self, arguments: dict[str, Any]) -> CallToolResult:
+        if arguments.get("fields") == ["mainManager", "agency"]:
+            return self._perimeter("opportunity", self.opportunities, arguments)
         if "fields" in arguments:
             return self._projected_opportunities(arguments)
         wanted = set(arguments.get("tools", []))
@@ -313,7 +315,30 @@ class FakeBoond:
         lines = [f"[{kind} #{ident}] {label(ident)}" for ident in ids]
         return result("\n".join([f"Total: {len(ids)} {kind}(s)", "", *lines]))
 
+    def _perimeter(
+        self, kind: str, records: dict[str, Any], arguments: dict[str, Any]
+    ) -> CallToolResult:
+        """Search by scope. Like Boond, a filter whose IDs are all unknown is ignored."""
+        ids = sorted(records, key=int)
+        for name, relation in (("perimeterManagers", "manager"), ("perimeterAgencies", "agency")):
+            wanted = set(arguments.get(name, []))
+            kept = [i for i in ids if records[i].get(relation) in wanted]
+            ids = kept if any(r.get(relation) in wanted for r in records.values()) else ids
+        if "flags" in arguments:
+            ids = [i for i in ids if set(arguments["flags"]) & set(records[i].get("flags", []))]
+        page, size = arguments["page"], arguments["pageSize"]
+        lines = []
+        for i in ids[(page - 1) * size : page * size]:
+            manager, agency = records[i].get("manager"), records[i].get("agency")
+            lines.append(
+                f"[#{i}] | mainManager: {f'resource#{manager}' if manager else 'null'} | "
+                f"agency: {f'agency#{agency}' if agency else 'null'}"
+            )
+        return result("\n".join([f"Total: {len(ids)} {kind}(s)", "", *lines]))
+
     def _boond_companies_search(self, arguments: dict[str, Any]) -> CallToolResult:
+        if arguments.get("fields") == ["mainManager", "agency"]:
+            return self._perimeter("company", self.companies, arguments)
         if "states" in arguments:
             return self._companies_in_states(arguments)
         if "flags" in arguments:

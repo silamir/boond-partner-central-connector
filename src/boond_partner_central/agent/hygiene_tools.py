@@ -17,6 +17,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from mcp.shared.exceptions import MCPError
 
 from boond_partner_central.agent.tools import as_json
+from boond_partner_central.boond_records import BoondReadError
 from boond_partner_central.hygiene import DORMANT_AFTER, PairReview, review_pipeline, state_labels
 from boond_partner_central.mappings import MappingStore
 from boond_partner_central.partner_central_reader import PartnerCentralReader
@@ -62,7 +63,7 @@ def hygiene_tools(
             reviews, labels = await asyncio.gather(
                 review_pipeline(reader, store, client, now(), settings), state_labels(client)
             )
-        except (BotoCoreError, ClientError, MCPError) as error:
+        except (BotoCoreError, ClientError, MCPError, BoondReadError) as error:
             raise ToolError(f"comparaison impossible : {error}") from error
         flagged = [review for review in reviews if review.gaps]
         return as_json(

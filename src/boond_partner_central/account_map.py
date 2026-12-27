@@ -50,13 +50,13 @@ from boond_partner_central.account_sources import (
     Sources,
     account_signals,
     ace_signals,
-    flag_id,
     flagged_companies,
     lead_signals,
     open_opportunities,
 )
 from boond_partner_central.ace_candidates import Candidate as AceCandidate
 from boond_partner_central.ace_candidates import undeclared
+from boond_partner_central.boond_records import flag_id
 from boond_partner_central.enrichment_tracking import recent_changes
 from boond_partner_central.mappings import Ref, State
 from boond_partner_central.settings import Settings

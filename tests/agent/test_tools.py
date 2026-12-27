@@ -23,6 +23,8 @@ from boond_partner_central.agent.tools import (
 )
 from boond_partner_central.mappings import Action, MappingStore, Subject, boond, partner_central
 from boond_partner_central.review_queue import BoondReviewQueue
+from boond_partner_central.scope import Perimeter
+from boond_partner_central.settings import Scope
 
 if TYPE_CHECKING:
     from types_boto3_dynamodb.service_resource import Table
@@ -384,6 +386,67 @@ def test_ace_candidates_lists_aws_opportunities_not_yet_declared(table: "Table")
             "pending_version": None,
         }
     ]
+
+
+def scoped(api: FakeBoond) -> Perimeter:
+    """Opportunity 7 and company 70 in scope; opportunity 8 is not."""
+    api.opportunities["7"] = {"title": "Dans le périmètre", "tools": ["aws"], "manager": 10}
+    api.opportunities["8"] = {"title": "Hors périmètre", "tools": ["aws"], "manager": 11}
+    api.company(70, name="Altiplano Énergie", manager=10)
+    api.company(80, name="Société Hexagone", manager=11)
+    return Perimeter(api, Scope(managers=(10,)))
+
+
+def test_ace_candidates_leaves_out_what_is_not_in_scope(table: "Table") -> None:
+    boond_api = FakeBoond()
+    perimeter = scoped(boond_api)
+    (tool,) = candidate_tools(boond_api, MappingStore(table), perimeter=perimeter)
+    assert [found["source"] for found in json.loads(call(tool))] == ["boond#opportunity#7"]
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+@pytest.mark.parametrize(
+    ("action", "source", "target"),
+    [
+        ("opportunity_to_ace", "boond#opportunity#8", "pc#opportunity#O1"),
+        ("pipeline_update", "boond#opportunity#8", "pc#opportunity#O1"),
+        ("account_mapping", "boond#company#80", "pc#account#acc-1"),
+    ],
+)
+def test_nothing_is_proposed_out_of_scope(
+    table: "Table", dry_run: bool, action: str, source: str, target: str
+) -> None:
+    boond_api = FakeBoond()
+    proposals = proposals_for(table, dry_run=dry_run, boond_api=boond_api)
+    proposals.perimeter = scoped(boond_api)
+    propose = by_name(mapping_tools(proposals))["propose"]
+    arguments = {"action": action, "source_version": "v1", "summary": SUMMARY}
+
+    with pytest.raises(ToolError, match="hors du périmètre"):
+        call(propose, source=source, match={"target": target}, **arguments)
+    assert proposals.recorded == [] and boond_api.actions == {}
+
+    inside = source.replace("#80", "#70").replace("#8", "#7")
+    call(propose, source=inside, match={"target": target}, **arguments)
+    assert [found["source"] for found in proposals.recorded] == [inside]
+
+
+def test_an_unreadable_scope_proposes_nothing(table: "Table") -> None:
+    boond_api = FakeBoond()
+    proposals = proposals_for(table, dry_run=True, boond_api=boond_api)
+    proposals.perimeter = scoped(boond_api)
+    boond_api.errors["boond_opportunities_search"] = "BoondManager API 503"
+    propose = by_name(mapping_tools(proposals))["propose"]
+    with pytest.raises(ToolError, match="périmètre illisible"):
+        call(
+            propose,
+            action="opportunity_to_ace",
+            source="boond#opportunity#7",
+            source_version="v1",
+            summary=SUMMARY,
+            match={"target": "pc#opportunity#O1"},
+        )
+    assert proposals.recorded == []
 
 
 def test_ace_candidates_reports_a_boond_failure(table: "Table") -> None:

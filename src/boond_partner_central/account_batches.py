@@ -26,10 +26,9 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final
 
-from boond_partner_central.account_sources import flag_id
 from boond_partner_central.ace_draft import website_url
 from boond_partner_central.boond_companies import company_facts
-from boond_partner_central.boond_records import BoondReadError, call
+from boond_partner_central.boond_records import BoondReadError, call, flag_id
 from boond_partner_central.customer_accounts import company_of, partner_account_id
 from boond_partner_central.mappings import (
     Action,

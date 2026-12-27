@@ -41,8 +41,8 @@ from botocore.exceptions import BotoCoreError, ClientError
 from mcp.shared.exceptions import MCPError
 
 from boond_partner_central import journal
-from boond_partner_central.account_sources import flag_id, flagged_companies
-from boond_partner_central.boond_records import BoondReadError
+from boond_partner_central.account_sources import flagged_companies
+from boond_partner_central.boond_records import BoondReadError, flag_id
 from boond_partner_central.customer_accounts import CustomerAccount, EnrichmentStatus, score_label
 from boond_partner_central.enrichment_snapshots import (
     EnrichmentSnapshots,

@@ -42,6 +42,7 @@ from boond_partner_central.boond_records import (
 from boond_partner_central.mappings import MappingStore, Ref, boond, partner_central
 from boond_partner_central.partner_central_reader import PartnerCentralReader
 from boond_partner_central.review_queue import ToolCaller
+from boond_partner_central.scope import Perimeter
 from boond_partner_central.settings import Settings
 
 DORMANT_AFTER: Final = timedelta(days=30)
@@ -253,8 +254,10 @@ async def review_pipeline(
 ) -> list[PairReview]:
     """Each ACE opportunity in the catalog, with its linked Boond opportunity and its gaps.
 
-    An ACE opportunity without a link is compared to nothing: only its dormancy counts.
+    An ACE opportunity without a link is compared to nothing: only its dormancy counts. One
+    linked to a Boond opportunity outside ``Settings.scope`` is left out.
     """
+    perimeter = Perimeter(client, settings.scope)
     summaries = await asyncio.to_thread(reader.list_opportunities)
     currencies = await currency_codes(client) if settings.amount_ratio else {}
     reviews = []
@@ -269,6 +272,8 @@ async def review_pipeline(
                 else []
             )
             reviews.append(PairReview(ace, None, gaps))
+            continue
+        if not await perimeter.contains(linked[0]):
             continue
         try:
             data = await read_record(client, "boond_opportunities_information", linked[0].id)

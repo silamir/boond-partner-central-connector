@@ -97,11 +97,12 @@ again in a new note.
 
 | Module | Role |
 |---|---|
-| `settings` | `Settings`: what belongs to the partner (name, Boond state to ACE stage map, solution, Boond AWS tool, account map scope, customer account prefix, enrichment notes per run, amount gap ratio) |
+| `settings` | `Settings`: what belongs to the partner (name, Boond state to ACE stage map, solution, Boond AWS tool, account map scope, customer account prefix, enrichment notes per run, amount gap ratio, `scope`) |
 | `partner_central`, `partner_central_reader`, `fields` | Partner Central access (`PartnerCentralAccess`: region, catalog, optional role to assume) and paginated reads |
 | `boond_records`, `boond_companies`, `matching` | Boond reads through MCP, and scoring of Boond records against Partner Central |
 | `ace_candidates`, `ace_draft`, `ace_write` | Boond opportunities to declare, ACE drafts, ACE writes after both validations |
 | `leads`, `lead_boond` | Partner Central leads, and their creation in Boond once validated |
+| `scope` | Optional restriction of the proposals to some Boond managers, agencies or a flag (`Settings.scope`) |
 | `hygiene`, `pipeline_write` | Pipeline gaps, and the update of ACE once a fix is validated |
 | `account_map`, `account_sources`, `account_report`, `account_history` | Account map, its Markdown and JSON reports, and the status of each account over time (in the table) |
 | `invitations` | AWS invitations waiting for an answer, noted once in Boond |
