@@ -72,10 +72,16 @@ def test_every_criterion_given_must_hold(
 
 
 @pytest.mark.parametrize("scope", [Scope(managers=(999,)), Scope(agencies=(999,))])
-def test_an_unknown_id_gives_an_empty_scope_though_boond_ignores_the_filter(
+def test_an_unknown_id_is_an_error_since_boond_ignores_the_filter(
     boond_api: FakeBoond, scope: Scope
 ) -> None:
-    assert inside(boond_api, scope) == []
+    with pytest.raises(BoondReadError, match="filtre de périmètre ignoré"):
+        inside(boond_api, scope)
+    assert len(boond_api.calls) == 1
+
+
+def test_a_manager_without_any_record_gives_an_empty_scope(boond_api: FakeBoond) -> None:
+    assert inside(boond_api, Scope(managers=(11,), agencies=(2,))) == []
 
 
 def test_an_unknown_flag_stops_the_run(boond_api: FakeBoond) -> None:

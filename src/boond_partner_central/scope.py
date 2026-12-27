@@ -7,8 +7,8 @@ opportunity is judged on its own manager, agency and flags, a company on its own
 lead has no Boond record yet: it is out of reach of the scope.
 
 Boond silently ignores a ``perimeter*`` filter with an unknown ID and returns every record, so
-the manager and the agency of each row are checked again here: a wrong ID gives an empty scope,
-never the whole base.
+the manager and the agency of each row are checked again here. A first page where no row matches
+means that the filter was ignored: the scope is then an error, never the whole base.
 """
 
 import asyncio
@@ -78,6 +78,11 @@ class Perimeter:
             rows = _ROW.findall(text)
             read += len(rows)
             found.update(boond(kind, ident) for ident, rest in rows if self._matches(rest))
+            if rows and not found:
+                raise BoondReadError(
+                    f"{tool} : filtre de périmètre ignoré par Boond, vérifier les identifiants "
+                    "de responsables et d'agences"
+                )
             total = _TOTAL.search(text)
             if len(rows) < PAGE_SIZE or total is None or read >= int(total.group(1)):
                 return frozenset(found)
