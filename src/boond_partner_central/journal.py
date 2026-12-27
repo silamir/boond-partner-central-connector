@@ -31,8 +31,8 @@ filtering on it follows a run from end to end. The events:
 
 ``run.failed``, ``proposal.error``, ``digest.failed``, ``account_map.failed``,
 ``enrichment.failed``, ``invitation.failed``, ``account_push.failed``, ``desktop.failed`` and
-``reminder.failed`` are at ``ERROR`` level: a CloudWatch alarm counts them (in the agent runtime stack
-of the deployment).
+``reminder.failed`` are at ``ERROR`` level: a CloudWatch alarm counts them (in the agent
+runtime stack of the deployment).
 """
 
 import json
