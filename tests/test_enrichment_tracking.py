@@ -3,7 +3,7 @@
 import asyncio
 import html
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime, tzinfo
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -39,15 +39,24 @@ from boond_partner_central.settings import Settings
 if TYPE_CHECKING:
     from types_boto3_dynamodb.service_resource import Table
 
-TODAY = date(2026, 12, 26)
+TODAY = date(2026, 12, 18)
 VALIDATOR = boond("resource", 1)
 ACCOUNT = partner_central("account", "cust-acc-1")
 LATER = "2026-12-20T10:00:00+00:00"
 
 
+class FixedClock(datetime):
+    """The clock of the module, stopped on TODAY."""
+
+    @classmethod
+    def now(cls, tz: tzinfo | None = None) -> "FixedClock":
+        return cls(TODAY.year, TODAY.month, TODAY.day, tzinfo=tz or UTC)
+
+
 @pytest.fixture(autouse=True)
 def today(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(enrichment_tracking, "_today", lambda: TODAY)
+    # `_today` itself is captured by a dataclass default: only its clock can be replaced.
+    monkeypatch.setattr(enrichment_tracking, "datetime", FixedClock)
 
 
 class Reader(FakeLeadReader):
@@ -100,7 +109,7 @@ def test_the_first_enrichment_of_an_account_is_noted_on_its_company(table: "Tabl
     assert action["arguments"]["companyId"] == "7540"
     assert action["flags"] == set()  # nothing to decide
     assert notes(api)[0].splitlines() == [
-        "Co-sell AWS · enrichissement AWS au 26/12/2026",
+        "Co-sell AWS · enrichissement AWS au 18/12/2026",
         "Société Boond 7540 · compte client Partner Central cust-acc-1.",
         "Statut AWS : client reconnu par AWS",
         "Plan de compte avec AWS : éligible",
@@ -134,7 +143,7 @@ def test_a_note_is_posted_again_only_when_the_enrichment_changes(table: "Table")
 
     assert changed.changed == ["pc#account#cust-acc-1"]
     assert notes(api)[-1].splitlines()[:5] == [
-        "Co-sell AWS · évolution de l'enrichissement AWS au 26/12/2026",
+        "Co-sell AWS · évolution de l'enrichissement AWS au 18/12/2026",
         "Société Boond 7540 · compte client Partner Central cust-acc-1.",
         "Score de solution : Medium → High",
         "Nouveau programme éligible : Partner Greenfield Program (PGP)",
