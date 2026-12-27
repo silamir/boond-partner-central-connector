@@ -16,6 +16,8 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+## [0.4.1](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.4.1) - 2026-12-27
+
 ### Modifié
 
 - Lecture des comptes clients par pages de 100, au lieu de 20 par défaut : cinq
