@@ -16,6 +16,8 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+## [0.5.0](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.5.0) - 2026-12-27
+
 ### Ajouté
 
 - Périmètre facultatif des propositions (`Settings.scope`) : responsables, agences
