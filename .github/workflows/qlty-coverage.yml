@@ -22,10 +22,8 @@ on:
   push:
     branches: [main]
 
-# OIDC requiert id-token: write
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -35,6 +33,10 @@ jobs:
   coverage:
     name: Publish coverage
     runs-on: ubuntu-latest
+    # Droit d'écriture limité à ce job (OpenSSF Scorecard « Token-Permissions »).
+    permissions:
+      contents: read
+      id-token: write # OIDC vers Qlty Cloud
     # ⚠️  Désactivé tant que le projet n'a pas de tests configurés.
     # Retirer cette ligne `if:` une fois la stack de test choisie.
     steps:

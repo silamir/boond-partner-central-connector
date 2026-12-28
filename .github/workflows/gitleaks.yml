@@ -24,7 +24,6 @@ concurrency:
 
 permissions:
   contents: read
-  security-events: write # upload SARIF dans GitHub code scanning
 
 env:
   GITLEAKS_VERSION: "8.30.1"
@@ -33,6 +32,10 @@ jobs:
   scan:
     name: Scan for secrets
     runs-on: ubuntu-latest
+    # Droit d'écriture limité à ce job (OpenSSF Scorecard « Token-Permissions »).
+    permissions:
+      contents: read
+      security-events: write # upload SARIF dans GitHub code scanning
     steps:
       - name: Checkout (full history)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
