@@ -1,0 +1,313 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Minimal infrastructure of the Boond Partner Central connector: DynamoDB table, AgentCore Gateway in front of the Boond MCP server, and the policy of the agent (docs/deploy.md).",
+  "Parameters": {
+    "Name": {
+      "Type": "String",
+      "Default": "boond-cosell",
+      "AllowedPattern": "[a-z][a-z0-9-]{1,30}",
+      "Description": "Prefix of the resource names."
+    },
+    "BoondMcpRuntimeId": {
+      "Type": "String",
+      "AllowedPattern": "[a-zA-Z][a-zA-Z0-9_]{0,99}-[a-zA-Z0-9]{10}",
+      "Description": "ID of the AgentCore Runtime that hosts the BoondManager MCP server, in this account and region."
+    },
+    "PartnerCentralRoleArn": {
+      "Type": "String",
+      "Default": "",
+      "Description": "Role to assume in the account linked to Partner Central. Empty: the agent runs in that account."
+    }
+  },
+  "Conditions": {
+    "OtherAccount": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "PartnerCentralRoleArn"
+            },
+            ""
+          ]
+        }
+      ]
+    }
+  },
+  "Resources": {
+    "Mappings": {
+      "Type": "AWS::DynamoDB::Table",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "TableName": {
+          "Fn::Sub": "${Name}-mappings"
+        },
+        "BillingMode": "PAY_PER_REQUEST",
+        "PointInTimeRecoverySpecification": {
+          "PointInTimeRecoveryEnabled": true
+        },
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "pk",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "sk",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "state",
+            "AttributeType": "S"
+          },
+          {
+            "AttributeName": "updated_at",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "pk",
+            "KeyType": "HASH"
+          },
+          {
+            "AttributeName": "sk",
+            "KeyType": "RANGE"
+          }
+        ],
+        "GlobalSecondaryIndexes": [
+          {
+            "IndexName": "by-partner-central",
+            "KeySchema": [
+              {
+                "AttributeName": "sk",
+                "KeyType": "HASH"
+              },
+              {
+                "AttributeName": "pk",
+                "KeyType": "RANGE"
+              }
+            ],
+            "Projection": {
+              "ProjectionType": "ALL"
+            }
+          },
+          {
+            "IndexName": "by-state",
+            "KeySchema": [
+              {
+                "AttributeName": "state",
+                "KeyType": "HASH"
+              },
+              {
+                "AttributeName": "updated_at",
+                "KeyType": "RANGE"
+              }
+            ],
+            "Projection": {
+              "ProjectionType": "ALL"
+            }
+          }
+        ]
+      }
+    },
+    "GatewayRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "bedrock-agentcore.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                },
+                "ArnLike": {
+                  "aws:SourceArn": {
+                    "Fn::Sub": "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:gateway/${Name}-boond-*"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "InvokeBoondMcpRuntime",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": "bedrock-agentcore:InvokeAgentRuntime",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:runtime/${BoondMcpRuntimeId}"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:runtime/${BoondMcpRuntimeId}/runtime-endpoint/*"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "Gateway": {
+      "Type": "AWS::BedrockAgentCore::Gateway",
+      "Properties": {
+        "Name": {
+          "Fn::Sub": "${Name}-boond"
+        },
+        "AuthorizerType": "AWS_IAM",
+        "ProtocolType": "MCP",
+        "RoleArn": {
+          "Fn::GetAtt": [
+            "GatewayRole",
+            "Arn"
+          ]
+        }
+      }
+    },
+    "BoondTarget": {
+      "Type": "AWS::BedrockAgentCore::GatewayTarget",
+      "Properties": {
+        "GatewayIdentifier": {
+          "Fn::GetAtt": [
+            "Gateway",
+            "GatewayIdentifier"
+          ]
+        },
+        "Name": "boond",
+        "TargetConfiguration": {
+          "Mcp": {
+            "McpServer": {
+              "Endpoint": {
+                "Fn::Sub": "https://bedrock-agentcore.${AWS::Region}.amazonaws.com/runtimes/arn%3Aaws%3Abedrock-agentcore%3A${AWS::Region}%3A${AWS::AccountId}%3Aruntime%2F${BoondMcpRuntimeId}/invocations?qualifier=DEFAULT"
+              }
+            }
+          }
+        },
+        "CredentialProviderConfigurations": [
+          {
+            "CredentialProviderType": "GATEWAY_IAM_ROLE",
+            "CredentialProvider": {
+              "IamCredentialProvider": {
+                "Service": "bedrock-agentcore",
+                "Region": {
+                  "Ref": "AWS::Region"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "AgentPolicy": {
+      "Type": "AWS::IAM::ManagedPolicy",
+      "Properties": {
+        "Description": "Rights of the identity that runs the agent, Partner Central aside.",
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "Claude",
+              "Effect": "Allow",
+              "Action": "bedrock-mantle:CreateInference",
+              "Resource": {
+                "Fn::Sub": "arn:${AWS::Partition}:bedrock-mantle:${AWS::Region}:${AWS::AccountId}:project/*"
+              },
+              "Condition": {
+                "StringEquals": {
+                  "bedrock-mantle:Model": [
+                    "anthropic.claude-opus-5-5",
+                    "anthropic.claude-opus-5"
+                  ]
+                }
+              }
+            },
+            {
+              "Sid": "Boond",
+              "Effect": "Allow",
+              "Action": "bedrock-agentcore:InvokeGateway",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Gateway",
+                  "GatewayArn"
+                ]
+              }
+            },
+            {
+              "Sid": "Mappings",
+              "Effect": "Allow",
+              "Action": [
+                "dynamodb:GetItem",
+                "dynamodb:Query",
+                "dynamodb:PutItem",
+                "dynamodb:UpdateItem"
+              ],
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "Mappings",
+                    "Arn"
+                  ]
+                },
+                {
+                  "Fn::Sub": "${Mappings.Arn}/index/*"
+                }
+              ]
+            },
+            {
+              "Fn::If": [
+                "OtherAccount",
+                {
+                  "Sid": "PartnerCentral",
+                  "Effect": "Allow",
+                  "Action": "sts:AssumeRole",
+                  "Resource": {
+                    "Ref": "PartnerCentralRoleArn"
+                  }
+                },
+                {
+                  "Ref": "AWS::NoValue"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "GatewayUrl": {
+      "Description": "BOOND_GATEWAY_URL",
+      "Value": {
+        "Fn::GetAtt": [
+          "Gateway",
+          "GatewayUrl"
+        ]
+      }
+    },
+    "MappingsTable": {
+      "Description": "MAPPINGS_TABLE",
+      "Value": {
+        "Ref": "Mappings"
+      }
+    },
+    "AgentPolicyArn": {
+      "Description": "Policy to attach to the identity that runs the agent.",
+      "Value": {
+        "Ref": "AgentPolicy"
+      }
+    }
+  }
+}

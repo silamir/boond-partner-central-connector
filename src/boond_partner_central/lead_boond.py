@@ -43,6 +43,7 @@ from boond_partner_central.mappings import (
 from boond_partner_central.matching import Candidate
 from boond_partner_central.partner_central_reader import PartnerCentralReader
 from boond_partner_central.review_queue import Anchor, BoondReviewQueue, ReviewError
+from boond_partner_central.texts import DEFAULT_TEXTS, Texts
 
 NOT_FOUND: Final = "ResourceNotFoundException"
 MAX_PROBLEM: Final = 500
@@ -54,51 +55,43 @@ def _score_text(candidate: Candidate[Ref]) -> str:
     return f"score {found.value:.2f} : {', '.join(found.reasons)}"
 
 
-def plan_lines(lead: Lead, company: Candidate[Ref] | None) -> list[str]:
+def plan_lines(
+    lead: Lead, company: Candidate[Ref] | None, texts: Texts = DEFAULT_TEXTS
+) -> list[str]:
     """Return what the agent will write to Boond if the salesperson validates."""
     if company is None:
         where = ", ".join(v for v in (lead.website, lead.city, lead.country) if v)
-        society = f"- Société : créer « {lead.company} »" + (f" ({where})" if where else "")
-        society += " ; aucune société Boond proche."
-    elif company.score.certain:
-        society = (
-            f"- Société : rattacher le lead à la société Boond {company.key.id} "
-            f"« {company.facts.name} » (rapprochement sûr, {_score_text(company)})."
+        society = texts.fill(
+            texts.lead_new_company, company=lead.company, where=f" ({where})" if where else ""
         )
     else:
-        society = (
-            f"- Société : rattacher le lead à la société Boond {company.key.id} "
-            f"« {company.facts.name} » (RAPPROCHEMENT À CONFIRMER, {_score_text(company)}). "
-            "Valide seulement si c'est bien la même société ; sinon, refuse."
+        certain = company.score.certain
+        society = texts.fill(
+            texts.lead_sure_company if certain else texts.lead_unsure_company,
+            id=company.key.id,
+            company=company.facts.name,
+            score=_score_text(company),
         )
     contact = lead.contact
     if contact and contact.first_name and contact.last_name:
-        who = f"{contact.first_name} {contact.last_name}"
         details = ", ".join(v for v in (contact.title, contact.email) if v)
-        person = f"- Contact : reprendre {who} s'il existe déjà dans la société, sinon le créer"
-        person += f" ({details})." if details else "."
-    else:
-        person = (
-            "- Contact : aucun nom complet dans le lead ; la note ira sur la fiche du validateur."
+        person = texts.fill(
+            texts.lead_contact,
+            contact=f"{contact.first_name} {contact.last_name}",
+            details=f" ({details})" if details else "",
         )
-    return [
-        "À écrire dans Boond après validation :",
-        society,
-        person,
-        "- Note : l'enrichissement AWS et la motion recommandée ci-dessous.",
-    ]
+    else:
+        person = texts.fill(texts.lead_no_contact)
+    return [texts.fill(texts.lead_plan), society, person, texts.fill(texts.lead_note)]
 
 
-def company_arguments(lead: Lead) -> dict[str, Any]:
+def company_arguments(lead: Lead, texts: Texts = DEFAULT_TEXTS) -> dict[str, Any]:
     return {
         "name": lead.company,
         "website": lead.website,
         "city": lead.city,
         "country": COUNTRY_NAMES.get(lead.country, ""),
-        "note": (
-            f"Créée par Boond Co-sell Copilot depuis le lead Partner Central {lead.ref.id}, "
-            "après validation dans Boond."
-        ),
+        "note": texts.fill(texts.lead_company_note, lead=lead.ref.id),
     }
 
 
@@ -118,11 +111,11 @@ def contact_arguments(lead: Lead, company: Ref) -> dict[str, Any] | None:
     }
 
 
-def note_lines(lead: Lead, company: Ref) -> list[str]:
+def note_lines(lead: Lead, company: Ref, texts: Texts = DEFAULT_TEXTS) -> list[str]:
     """Return the note posted in Boond once the lead is written."""
     lines = [
-        f"Co-sell AWS · lead Partner Central {lead.ref.id}",
-        f"Lead AWS rattaché à la société Boond {company.id} après validation.",
+        texts.fill(texts.lead_heading, lead=lead.ref.id),
+        texts.fill(texts.lead_linked, company=company.id),
     ]
     for line in lead.lines():
         lines.append(line if len(line) <= MAX_PROBLEM else line[: MAX_PROBLEM - 1] + "…")
@@ -172,7 +165,7 @@ class _LeadWriter:
             anchor = Anchor(self.validator)
         else:
             raise ReviewError("aucune ressource Boond n'est désignée pour valider ce stage")
-        await self.queue.post_report(anchor, note_lines(lead, company))
+        await self.queue.post_report(anchor, note_lines(lead, company, self.queue.texts))
         await asyncio.to_thread(self.store.mark_written, subject, version, company)
         self.done.written.append(described)
 
@@ -184,7 +177,8 @@ class _LeadWriter:
         found = await find_companies(client, lead.facts)
         if found and found[0].score.certain:
             return found[0].key
-        company = await create(client, "boond_companies_create", "company", company_arguments(lead))
+        arguments = company_arguments(lead, self.queue.texts)
+        company = await create(client, "boond_companies_create", "company", arguments)
         await asyncio.to_thread(
             self.store.remember_created, proposal.subject, proposal.version, company
         )
