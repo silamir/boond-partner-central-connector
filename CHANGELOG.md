@@ -16,6 +16,21 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+### Ajouté
+
+- `Settings.texts` : nom de l'agent, noms des flags Boond et textes des actions
+  Boond, avec les valeurs actuelles par défaut. À passer aussi à
+  `BoondReviewQueue` et à `partner_central_agent`. Un gabarit qui demande un
+  champ inconnu est refusé à la construction des réglages.
+- Guide « Deploy it for your own company » (`docs/deploy.md`) et modèle
+  CloudFormation minimal (`examples/infrastructure.json`).
+
+### Supprimé
+
+- Constantes `TITLES`, `MATCH_TITLES`, `INSTRUCTIONS`, `CONFIRM_INSTRUCTIONS`,
+  `FLAG_NAMES` et `NOTE_TYPE` de `review_queue`, `BLOCKED` et `NOT_PREPARED` de
+  `pipeline_write` : leurs textes sont dans `texts`.
+
 ### Corrigé
 
 - Une première note d'enrichissement refusée par Boond est bien retentée au run

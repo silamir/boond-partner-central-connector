@@ -48,6 +48,7 @@ from boond_partner_central.mappings import (
 from boond_partner_central.matching import CompanyFacts, name_similarity
 from boond_partner_central.review_queue import Anchor, BoondReviewQueue, ReviewError
 from boond_partner_central.settings import Settings
+from boond_partner_central.texts import DEFAULT_TEXTS, Texts
 
 if TYPE_CHECKING:
     from types_boto3_dynamodb.service_resource import Table
@@ -57,17 +58,6 @@ INVITATION_KEY: Final = "invitation"
 SAME_PROJECT: Final = 0.6
 """Similarity of titles from which an invitation is attached to a Boond opportunity."""
 MAX_TEXT: Final = 500
-
-KIND_LABELS: Final[Mapping[str, str]] = {
-    "OpportunityInvitation": "opportunité",
-    "LeadInvitation": "lead",
-    "AccountPlanningInvitation": "plan de compte",
-}
-
-FOOTER: Final = (
-    "Note de Boond Co-sell Copilot : l'agent n'accepte ni ne refuse aucune invitation, "
-    "et n'écrit rien dans Partner Central."
-)
 
 
 def _text(data: Mapping[str, Any], key: str) -> str:
@@ -112,7 +102,15 @@ class Invitation:
 
     @property
     def kind_label(self) -> str:
-        return KIND_LABELS.get(self.kind, self.kind)
+        return self._kind(DEFAULT_TEXTS)
+
+    def _kind(self, texts: Texts) -> str:
+        labels = {
+            "OpportunityInvitation": texts.invitation_opportunity,
+            "LeadInvitation": texts.invitation_lead,
+            "AccountPlanningInvitation": texts.invitation_plan,
+        }
+        return labels.get(self.kind, self.kind)
 
     @property
     def deadline(self) -> str:
@@ -121,35 +119,35 @@ class Invitation:
             return "date d'expiration inconnue"
         return f"{datetime.fromisoformat(self.expires):%d/%m/%Y}"
 
-    def lines(self, company: Ref | None, opportunity: Ref | None) -> list[str]:
+    def lines(
+        self, company: Ref | None, opportunity: Ref | None, texts: Texts = DEFAULT_TEXTS
+    ) -> list[str]:
         """Text of the Boond action: the invitation, its match, then what to do."""
         if company is None:
-            match = "Aucune société Boond ne correspond sûrement à ce client."
+            match = texts.fill(texts.invitation_no_company)
         elif opportunity is None:
-            match = f"Société Boond la plus probable : {company.id}, sans opportunité proche."
+            match = texts.fill(texts.invitation_company, company=company.id)
         else:
-            match = (
-                f"Société Boond la plus probable : {company.id} ; opportunité la plus proche : "
-                f"{opportunity.id}."
+            match = texts.fill(
+                texts.invitation_near, company=company.id, opportunity=opportunity.id
             )
         described = [
-            ("Client", self.customer.name),
-            ("Objet", self.title),
-            ("Contexte", self.details),
-            ("Envoyée par", self.sender),
+            (texts.invitation_customer, self.customer.name),
+            (texts.invitation_subject, self.title),
+            (texts.invitation_context, self.details),
+            (texts.invitation_sender, self.sender),
         ]
         return [
-            f"Co-sell AWS · invitation à accepter avant le {self.deadline}"
+            texts.fill(texts.invitation_heading_dated, deadline=self.deadline)
             if self.expires
-            else "Co-sell AWS · invitation à accepter",
-            f"Invitation Partner Central {self.ref.id} ({self.kind_label}).",
-            *(f"{name} : {value}" for name, value in described if value),
+            else texts.fill(texts.invitation_heading),
+            texts.fill(texts.invitation, invitation=self.ref.id, kind=self._kind(texts)),
+            *(texts.fill(template, value=value) for template, value in described if value),
             match,
             "",
-            "Pour y répondre, ouvrez-la dans Partner Central et acceptez-la ou refusez-la. "
-            "Sans réponse, elle expire et AWS ne la partage plus.",
+            texts.fill(texts.invitation_answer),
             "",
-            FOOTER,
+            texts.fill(texts.invitation_footer),
         ]
 
 

@@ -43,20 +43,16 @@ from boond_partner_central.mappings import (
 from boond_partner_central.matching import CompanyFacts
 from boond_partner_central.partner_central_reader import PartnerCentralReader
 from boond_partner_central.review_queue import (
-    PENDING_FLAG,
-    REFUSED_FLAG,
-    TITLES,
-    VALIDATED_FLAG,
     Anchor,
     BoondReviewQueue,
     ReviewError,
     ToolCaller,
 )
 from boond_partner_central.settings import Settings
+from boond_partner_central.texts import DEFAULT_TEXTS, Texts
 
 SOURCE_CHANGED: Final = "source_changed"
 """Error of a company changed in Boond since its validation: proposed again later."""
-TITLE: Final = TITLES[Action.ACCOUNT_TO_PC]
 
 PAGE_SIZE: Final = 500
 MAX_PAGES: Final = 40
@@ -116,10 +112,13 @@ class AccountPayload:
         """Same company, same fields: Partner Central creates the account only once."""
         return f"{self.partner_id}-{self.version}"
 
-    def line(self) -> str:
-        return (
-            f"- Société Boond {self.company.id} · {self.name} · "
-            f"{self.website or 'sans site web'} · {self.country or 'pays inconnu'}"
+    def line(self, texts: Texts = DEFAULT_TEXTS) -> str:
+        return texts.fill(
+            texts.batch_company,
+            company=self.company.id,
+            name=self.name,
+            website=self.website or texts.no_website,
+            country=self.country or texts.no_country,
         )
 
     def write_line(self, catalog: str) -> str:
@@ -134,21 +133,17 @@ class AccountPayload:
         )
 
 
-def batch_lines(payloads: Sequence[AccountPayload], catalog: str) -> list[str]:
+def batch_lines(
+    payloads: Sequence[AccountPayload], catalog: str, texts: Texts = DEFAULT_TEXTS
+) -> list[str]:
     """Text of the first validation: the batch and what to do."""
     return [
-        f"Co-sell AWS · {TITLE} · à valider",
-        "Proposition de l'agent Boond Co-sell Copilot : "
-        f"{len(payloads)} sociétés Boond à déclarer comme comptes clients Partner Central "
-        f"(catalog {catalog}). AWS les rapprochera de ses clients et les enrichira : "
-        "programmes, scores, plan de compte.",
+        texts.fill(texts.proposal_heading, title=texts.title_batch),
+        texts.fill(texts.batch_from, count=len(payloads), catalog=catalog),
         "",
-        *(payload.line() for payload in payloads),
+        *(payload.line(texts) for payload in payloads),
         "",
-        f"Pour décider, remplacez le flag « {PENDING_FLAG} » de cette action par "
-        f"« {VALIDATED_FLAG} » ou « {REFUSED_FLAG} » : la décision vaut pour tout le lot. "
-        "Un lot refusé n'est pas reproposé. Rien n'est écrit dans Partner Central sans "
-        "votre validation, puis votre confirmation de la liste exacte des comptes.",
+        texts.fill(texts.batch_decide),
     ]
 
 
@@ -257,7 +252,7 @@ async def _propose_batch(
     if not kept:
         return None, []
     action = await queue.post_batch(
-        Anchor(validator), batch_lines(kept, catalog), confirmation=False
+        Anchor(validator), batch_lines(kept, catalog, queue.texts), confirmation=False
     )
     for payload in kept:
         subject = Subject(payload.company, Action.ACCOUNT_TO_PC)

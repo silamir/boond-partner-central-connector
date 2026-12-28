@@ -10,9 +10,9 @@ Claude.
 
 > **Status: first release.** The code comes from Silamir's internal co-sell
 > agent, with everything specific to Silamir taken out. Docstrings and
-> comments are in English. The texts written in Boond for salespeople, the
-> prompt and tool descriptions read by Claude, and the exception messages are
-> in French.
+> comments are in English. The prompt and tool descriptions read by Claude and
+> the exception messages are in French, and so are the texts written in Boond
+> for salespeople, by default (`Settings.texts` replaces them).
 
 ## What it does
 
@@ -97,7 +97,8 @@ again in a new note.
 
 | Module | Role |
 |---|---|
-| `settings` | `Settings`: what belongs to the partner (name, Boond state to ACE stage map, solution, Boond AWS tool, account map scope, customer account prefix, enrichment notes per run, amount gap ratio, `scope`) |
+| `settings` | `Settings`: what belongs to the partner (name, Boond state to ACE stage map, solution, Boond AWS tool, account map scope, customer account prefix, enrichment notes per run, amount gap ratio, `scope`, `texts`) |
+| `texts` | Name of the agent, Boond flags, and every sentence written in a Boond action (`Settings.texts`) |
 | `partner_central`, `partner_central_reader`, `fields` | Partner Central access (`PartnerCentralAccess`: region, catalog, optional role to assume) and paginated reads |
 | `boond_records`, `boond_companies`, `matching` | Boond reads through MCP, and scoring of Boond records against Partner Central |
 | `ace_candidates`, `ace_draft`, `ace_write` | Boond opportunities to declare, ACE drafts, ACE writes after both validations |
@@ -128,6 +129,9 @@ again in a new note.
 - **Claude on Amazon Bedrock** for the example agent.
 
 ## Getting started
+
+[Deploy it for your own company](docs/deploy.md) goes from the prerequisites to
+the first validated proposal, with a minimal CloudFormation template.
 
 Describe your partner once, then hand it to the agent's toolbox:
 
@@ -179,6 +183,7 @@ propose, and nothing is written. Start with the `Sandbox` catalog.
 | `BOOND_GATEWAY_URL` | yes | MCP URL of the Gateway |
 | `MAPPINGS_TABLE` | yes | DynamoDB table of links and proposals |
 | `PARTNER_NAME` | yes | your company, as Claude names it |
+| `AGENT_NAME` | no | name of the agent in Boond and for Claude (`Boond Co-sell Copilot`) |
 | `BOOND_STATES` | yes | JSON map of Boond opportunity states to ACE stages, e.g. `{"28": "Qualified"}` |
 | `PARTNER_SOLUTION` | no | solution declared in each ACE draft |
 | `BOOND_AWS_TOOL` | no | Boond tool that marks an opportunity as involving AWS (`aws`) |

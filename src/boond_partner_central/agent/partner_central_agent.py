@@ -22,7 +22,7 @@ which must never be confirmed blindly (observed on 2026-12-17). A session
 stays open on the AWS side: another connection resumes it by its identifier
 (``resume``), which allows confirming in the next run.
 
-**Boond Co-sell Copilot never approves on its own.** ``ask``, which Claude
+**The agent never approves on its own.** ``ask``, which Claude
 uses, immediately rejects any requested write and returns it, so that it goes
 through a proposal approved by a human. ``request_write`` and ``answer`` are
 reserved for the human validation flow (``boond_partner_central.confirmation``):
@@ -48,6 +48,7 @@ from mcp.types import CallToolResult, TextContent
 
 from boond_partner_central.agent.sigv4 import signed_mcp_session
 from boond_partner_central.partner_central import PartnerCentralAccess, partner_central_session
+from boond_partner_central.texts import DEFAULT_TEXTS
 
 ENDPOINT = "https://partnercentral-agents-mcp.us-east-1.api.aws/mcp"
 SERVICE = "partnercentral-agents-mcp"
@@ -67,7 +68,7 @@ write (observed on 2026-12-17). It is not an approval: the prepared write still 
 for the answer given by ``answer``."""
 
 REJECTION = (
-    "Refus automatique : Boond Co-sell Copilot n'écrit jamais dans Partner Central "
+    "Refus automatique : {agent} n'écrit jamais dans Partner Central "
     "sans la validation d'un humain."
 )
 
@@ -187,15 +188,17 @@ class PartnerCentralAgent:
         client: ClientSession,
         catalog: str,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        name: str = DEFAULT_TEXTS.agent,
     ) -> None:
         self._client = client
         self._catalog = catalog
         self._sleep = sleep
+        self._name = name
         self.session_id: str | None = None
 
     def resume(self, session_id: str | None) -> "PartnerCentralAgent":
         """Same connection, on the session ``session_id`` (``None``: a new session)."""
-        agent = PartnerCentralAgent(self._client, self._catalog, self._sleep)
+        agent = PartnerCentralAgent(self._client, self._catalog, self._sleep, self._name)
         agent.session_id = session_id
         return agent
 
@@ -214,8 +217,9 @@ class PartnerCentralAgent:
     async def ask(self, question: str) -> Reply:
         """Ask ``question``; any write requested is rejected at once."""
         reply = await self._send([{"type": "text", "text": question}])
+        rejection = REJECTION.format(agent=self._name)
         for write in reply.pending:
-            await self.answer(write.tool_use_id, Decision.REJECT, REJECTION)
+            await self.answer(write.tool_use_id, Decision.REJECT, rejection)
         return reply
 
     async def answer(
@@ -259,11 +263,14 @@ class PartnerCentralAgent:
 
 @asynccontextmanager
 async def partner_central_agent(
-    config: PartnerCentralAccess, base: boto3.Session
+    config: PartnerCentralAccess, base: boto3.Session, name: str = DEFAULT_TEXTS.agent
 ) -> AsyncIterator[PartnerCentralAgent]:
-    """Partner Central MCP agent of ``config``, with its role assumed from ``base``."""
+    """Partner Central MCP agent of ``config``, with its role assumed from ``base``.
+
+    ``name``: name of our agent (``Texts.agent``), given when it refuses a write.
+    """
     session = partner_central_session(config, base)
     async with signed_mcp_session(
         ENDPOINT, session, SERVICE, config.region, TIMEOUT_SECONDS
     ) as client:
-        yield PartnerCentralAgent(client, config.catalog.value)
+        yield PartnerCentralAgent(client, config.catalog.value, name=name)

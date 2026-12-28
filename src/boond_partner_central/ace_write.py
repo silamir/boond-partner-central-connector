@@ -153,6 +153,8 @@ def report_in_boond(
     For a pipeline fix, the note gives the stage and target close date now in ACE.
     """
 
+    texts = queue.texts
+
     async def report(proposal: Proposal, target: Ref) -> None:
         if proposal.subject.action is Action.PIPELINE_UPDATE:
             await report_fix(proposal)
@@ -161,21 +163,21 @@ def report_in_boond(
             return
         try:
             opportunity = await asyncio.to_thread(reader.get_opportunity, target.id)
-            review = opportunity.get("LifeCycle", {}).get("ReviewStatus") or "inconnu"
+            review = opportunity.get("LifeCycle", {}).get("ReviewStatus") or texts.unknown_status
         except (ClientError, BotoCoreError):
-            review = "illisible"
-        how = (
-            "Créée par l'agent Boond Co-sell Copilot après double validation."
-            if _creates(proposal)
-            else "Rapprochée d'une opportunité ACE existante après validation."
-        )
+            review = texts.unreadable
+        how = texts.ace_created if _creates(proposal) else texts.ace_matched
         lines = [
-            f"Co-sell AWS · opportunité ACE {target.id}",
-            f"Opportunité Boond {proposal.subject.source.id} liée à l'opportunité ACE "
-            f"{target.id} (catalog {catalog}, identifiant partenaire "
-            f"{partner_identifier(proposal.subject.source)}).",
-            how,
-            f"Statut de revue AWS : {review}.",
+            texts.fill(texts.ace_heading, opportunity=target.id),
+            texts.fill(
+                texts.ace_linked,
+                source=proposal.subject.source.id,
+                opportunity=target.id,
+                catalog=catalog,
+                identifier=partner_identifier(proposal.subject.source),
+            ),
+            texts.fill(how),
+            texts.fill(texts.ace_review, review=review),
         ]
         draft = Draft(proposal.subject, proposal.version, "report", target)
         anchor = await queue.anchor_for(draft, validator)
@@ -189,7 +191,7 @@ def report_in_boond(
             opportunity = None
         draft = Draft(proposal.subject, proposal.version, "report", proposal.target)
         anchor = await queue.anchor_for(draft, validator)
-        await queue.post_report(anchor, report_lines(ace.id, opportunity))
+        await queue.post_report(anchor, report_lines(ace.id, opportunity, texts))
 
     return report
 
@@ -245,9 +247,8 @@ class _Writer:
             await asyncio.to_thread(store.mark_error, subject, version, "draft_incomplete")
             self.done.failed.append(described)
             return
-        action = await request_confirmation(
-            self.relay, proposal, instruction(draft), gaps_with(expected_fields(draft))
-        )
+        explain = gaps_with(expected_fields(draft), self.relay.queue.texts)
+        action = await request_confirmation(self.relay, proposal, instruction(draft), explain)
         (self.done.requested if action else self.done.failed).append(described)
 
 

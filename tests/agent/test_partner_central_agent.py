@@ -101,7 +101,7 @@ def test_a_requested_write_is_rejected_at_once() -> None:
             "type": "tool_approval_response",
             "toolUseId": "t3",
             "decision": "reject",
-            "message": REJECTION,
+            "message": REJECTION.format(agent="Boond Co-sell Copilot"),
         }
     ]
 

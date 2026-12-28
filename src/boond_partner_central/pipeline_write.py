@@ -47,6 +47,7 @@ from boond_partner_central.hygiene import AceSide, BoondSide, compare
 from boond_partner_central.mappings import Action, Proposal, Ref, System, TransitionRefused
 from boond_partner_central.partner_central_reader import PartnerCentralReader
 from boond_partner_central.review_queue import Draft, ReviewError
+from boond_partner_central.texts import DEFAULT_TEXTS, Texts
 
 STAGE: Final = "LifeCycle.Stage"
 CLOSE_DATE: Final = "LifeCycle.TargetCloseDate"
@@ -67,21 +68,9 @@ UPDATE: Final = (
     "Dans le catalog {catalog}, mets à jour l'opportunité {identifier} : {changes}. Ne "
     "change aucun autre champ, puis demande l'approbation de la mise à jour."
 )
-BLOCKED: Final = {
-    "closed_lost_reason": (
-        "ACE demande un motif de perte, que Boond ne donne pas : fermez l'opportunité ACE "
-        "vous-même dans Partner Central, avec son motif."
-    ),
-    "close_date_past": (
-        "La date de clôture de l'opportunité Boond est passée, et ACE la refuse : mettez-la "
-        "à jour dans Boond, l'agent proposera une nouvelle correction."
-    ),
-}
-NOT_PREPARED: Final = (
-    "Partner Central n'a pas préparé cette mise à jour telle que vous l'avez validée : rien "
-    "n'a été écrit. Faites la correction vous-même dans Partner Central."
-)
-"""Fixes the agent does not write, by error code, with what the salesperson can do."""
+CLOSED_LOST_REASON: Final = "closed_lost_reason"
+CLOSE_DATE_PAST: Final = "close_date_past"
+"""Codes of the fixes the agent does not write; ``_why`` says what the salesperson can do."""
 
 
 def sides(proposal: Proposal) -> tuple[Ref, Ref]:
@@ -102,13 +91,18 @@ def fix_of(boond: BoondSide, ace: AceSide, now: datetime) -> dict[str, str]:
 
 
 def blocked(fix: Mapping[str, str], today: date) -> str | None:
-    """Code of a fix the agent does not write (``BLOCKED``), if any."""
+    """Code of a fix the agent does not write, if any."""
     if fix.get(STAGE) == CLOSED_LOST:
-        return "closed_lost_reason"
+        return CLOSED_LOST_REASON
     close = fix.get(CLOSE_DATE)
     if close and date.fromisoformat(close) < today:
-        return "close_date_past"
+        return CLOSE_DATE_PAST
     return None
+
+
+def _why(code: str, texts: Texts) -> str:
+    """What the salesperson can do about a ``blocked`` fix."""
+    return texts.blocked_closed_lost if code == CLOSED_LOST_REASON else texts.blocked_close_date
 
 
 def instruction(catalog: str, identifier: str, fix: Mapping[str, str]) -> str:
@@ -136,39 +130,50 @@ def accepts(identifier: str, fix: Mapping[str, str]) -> Accept:
     return accept
 
 
-def explain_changes(identifier: str, current: Mapping[str, Any], fix: Mapping[str, str]) -> Explain:
+def explain_changes(
+    identifier: str,
+    current: Mapping[str, Any],
+    fix: Mapping[str, str],
+    texts: Texts = DEFAULT_TEXTS,
+) -> Explain:
     """What the prepared update changes in ACE, and any gap with the validated fix."""
     before = dict(dotted_fields(current))
 
     def explain(written: Any) -> list[str]:
         after = dict(dotted_fields(written))
         lines = [
-            f"- {path} : {before.get(path) or '(vide)'} → {value}"
+            texts.fill(texts.change, path=path, before=before.get(path) or texts.empty, value=value)
             for path, value in after.items()
             if before.get(path) != value and path.split(".")[0] not in ENVELOPE
         ]
         lines += [
-            f"- attention : {path} demandé « {wanted} », préparé « {after.get(path, '(absent)')} »"
+            texts.fill(
+                texts.change_not_as_asked,
+                path=path,
+                wanted=wanted,
+                prepared=after.get(path, texts.absent),
+            )
             for path, wanted in fix.items()
             if after.get(path) != wanted
         ]
-        heading = f"Changements dans l'opportunité ACE {identifier} :"
-        return [heading, *(lines or ["- aucun"]), ""]
+        heading = texts.fill(texts.changes, opportunity=identifier)
+        return [heading, *(lines or [texts.fill(texts.no_change)]), ""]
 
     return explain
 
 
-def report_lines(identifier: str, opportunity: Mapping[str, Any] | None) -> list[str]:
+def report_lines(
+    identifier: str, opportunity: Mapping[str, Any] | None, texts: Texts = DEFAULT_TEXTS
+) -> list[str]:
     """Note posted on the Boond opportunity once ACE matches it."""
     life_cycle = (opportunity or {}).get("LifeCycle") or {}
-    stage = life_cycle.get("Stage") or "inconnue"
-    close = str(life_cycle.get("TargetCloseDate") or "inconnue")[:10]
-    review = life_cycle.get("ReviewStatus") or "inconnu"
+    stage = life_cycle.get("Stage") or texts.unknown_value
+    close = str(life_cycle.get("TargetCloseDate") or "")[:10] or texts.unknown_value
+    review = life_cycle.get("ReviewStatus") or texts.unknown_status
     return [
-        f"Co-sell AWS · correction de pipeline · opportunité ACE {identifier}",
-        "Correction validée dans Boond : l'agent Boond Co-sell Copilot a écrit dans ACE ce que "
-        "vous avez confirmé, ou rien si ACE était déjà à jour.",
-        f"Dans ACE : étape {stage} · date de clôture visée {close} · statut de revue AWS {review}.",
+        texts.fill(texts.pipeline_heading, opportunity=identifier),
+        texts.fill(texts.pipeline_done),
+        texts.fill(texts.pipeline_state, stage=stage, close=close, review=review),
     ]
 
 
@@ -181,7 +186,7 @@ class PipelineWrites:
     waiting: list[str] = field(default_factory=list)
     """ACE opportunity under AWS review: the fix stays validated, for a later run."""
     blocked: list[str] = field(default_factory=list)
-    """Fixes the agent does not write (``BLOCKED``): a note in Boond says why."""
+    """Fixes the agent does not write (``blocked``): a note in Boond says why."""
     failed: list[str] = field(default_factory=list)
     """Update not prepared as asked by Partner Central, or its confirmation not posted."""
     retry: list[str] = field(default_factory=list)
@@ -198,7 +203,7 @@ class _Writer:
     done: PipelineWrites
 
     async def handle(self, proposal: Proposal) -> None:
-        described = proposal.subject.describe(proposal.version)
+        described, texts = proposal.subject.describe(proposal.version), self.relay.queue.texts
         boond_ref, ace_ref = sides(proposal)
         try:
             data = await read_record(
@@ -225,18 +230,18 @@ class _Writer:
             await asyncio.to_thread(
                 self.relay.store.mark_error, proposal.subject, proposal.version, code
             )
-            await self._not_updated(proposal, ace_ref, BLOCKED[code])
+            await self._not_updated(proposal, ace_ref, _why(code, texts))
             self.done.blocked.append(described)
             return
         action = await request_confirmation(
             self.relay,
             proposal,
             instruction(self.catalog, ace_ref.id, fix),
-            explain=explain_changes(ace_ref.id, current, fix),
+            explain=explain_changes(ace_ref.id, current, fix, texts),
             accept=accepts(ace_ref.id, fix),
         )
         if action is None:
-            await self._not_updated(proposal, ace_ref, NOT_PREPARED)
+            await self._not_updated(proposal, ace_ref, texts.not_prepared)
             self.done.failed.append(described)
             return
         self.done.requested.append(described)
@@ -244,7 +249,8 @@ class _Writer:
     async def _not_updated(self, proposal: Proposal, ace: Ref, why: str) -> None:
         """Note in Boond: the ACE opportunity was not updated, and what to do."""
         queue = self.relay.queue
-        lines = [f"Co-sell AWS · opportunité ACE {ace.id} non mise à jour", why]
+        texts = queue.texts
+        lines = [texts.fill(texts.not_updated, opportunity=ace.id), texts.fill(why)]
         draft = Draft(proposal.subject, proposal.version, "report", proposal.target)
         try:
             anchor = await queue.anchor_for(draft, self.relay.validator)

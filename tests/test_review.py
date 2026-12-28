@@ -23,6 +23,7 @@ from boond_partner_central.review_queue import (
     Verdict,
     note_text,
 )
+from boond_partner_central.texts import DEFAULT_TEXTS
 
 if TYPE_CHECKING:
     from types_boto3_dynamodb.service_resource import Table
@@ -95,7 +96,7 @@ def test_note_text_is_escaped_html_with_the_instructions() -> None:
     )
     assert "boond#opportunity#2986 (version v1)" in text
     assert "Montant &lt;180 k€&gt;<br>Clôture : 15/03" in text
-    assert text.endswith(review_queue.INSTRUCTIONS)
+    assert text.endswith(DEFAULT_TEXTS.fill(DEFAULT_TEXTS.decide))
 
 
 def test_a_match_says_which_object_it_links() -> None:

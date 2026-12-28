@@ -25,6 +25,7 @@ from boond_partner_central.mappings import Action, Ref, Subject, System
 from boond_partner_central.matching import Candidate, score
 from boond_partner_central.partner_central_reader import PartnerCentralReader
 from boond_partner_central.review_queue import Draft, ToolCaller
+from boond_partner_central.texts import DEFAULT_TEXTS
 
 NEW_COMPANY: Final = "new"
 MAX_MATCHES: Final = 3
@@ -149,7 +150,9 @@ def lead_tools_for(
             chosen = await _chosen(client, lead, company)
         except (BoondReadError, MCPError) as error:
             raise ToolError(f"lecture Boond impossible : {error}") from error
-        text = "\n".join([summary.strip(), "", *plan_lines(lead, chosen), "", *lead.lines()])
+        texts = proposals.queue.texts if proposals.queue else DEFAULT_TEXTS
+        plan = plan_lines(lead, chosen, texts)
+        text = "\n".join([summary.strip(), "", *plan, "", *lead.lines()])
         draft = Draft(
             Subject(lead.ref, Action.LEAD_TO_BOOND),
             lead.version,

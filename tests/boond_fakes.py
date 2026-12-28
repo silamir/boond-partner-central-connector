@@ -35,6 +35,7 @@ def result(
 class FakeBoond:
     def __init__(self, flags: dict[str, int] | None = None) -> None:
         self.flags = dict(FLAGS if flags is None else flags)
+        self.note_type_name = "Note"
         self.note_types = {"opportunity": 50, "contact": 60, "resource": 70}
         self.company_contacts: dict[str, list[str]] = {"7540": ["2999", "3000"]}
         self.actions: dict[str, dict[str, Any]] = {}
@@ -243,7 +244,12 @@ class FakeBoond:
         items = [{"id": 1, "isEnabled": True, "types": [], "value": "Appel"}]
         if kind in self.note_types:
             items.append(
-                {"id": self.note_types[kind], "isEnabled": True, "types": [], "value": "Note"}
+                {
+                    "id": self.note_types[kind],
+                    "isEnabled": True,
+                    "types": [],
+                    "value": self.note_type_name,
+                }
             )
         return result(json.dumps(items, indent=2))
 

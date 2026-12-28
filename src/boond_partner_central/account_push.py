@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING, Final
 from botocore.exceptions import ClientError
 from mcp.shared.exceptions import MCPError
 
-from boond_partner_central.account_batches import SOURCE_CHANGED, TITLE, AccountPayload
+from boond_partner_central.account_batches import SOURCE_CHANGED, AccountPayload
 from boond_partner_central.boond_companies import company_facts
 from boond_partner_central.boond_records import BoondReadError
 from boond_partner_central.mappings import (
@@ -42,15 +42,13 @@ from boond_partner_central.mappings import (
     partner_central,
 )
 from boond_partner_central.review_queue import (
-    CONFIRMED_FLAG,
-    REFUSED_FLAG,
-    TO_CONFIRM_FLAG,
     Anchor,
     BoondReviewQueue,
     ReviewError,
     Verdict,
 )
 from boond_partner_central.settings import Settings
+from boond_partner_central.texts import DEFAULT_TEXTS, Texts
 
 if TYPE_CHECKING:
     from types_boto3_partnercentral_selling import PartnerCentralSellingAPIClient
@@ -65,18 +63,17 @@ def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
-def confirmation_lines(payloads: Sequence[AccountPayload], catalog: str) -> list[str]:
+def confirmation_lines(
+    payloads: Sequence[AccountPayload], catalog: str, texts: Texts = DEFAULT_TEXTS
+) -> list[str]:
     """Text of the second validation: exactly what will be written."""
     return [
-        f"Co-sell AWS · {TITLE} · à confirmer",
-        f"Validation n° 2 : voici exactement les {len(payloads)} comptes clients qui seront "
-        "créés dans Partner Central.",
+        texts.fill(texts.confirmation_heading, title=texts.title_batch),
+        texts.fill(texts.batch_confirmation, count=len(payloads)),
         "",
         *(payload.write_line(catalog) for payload in payloads),
         "",
-        f"Pour confirmer, remplacez le flag « {TO_CONFIRM_FLAG} » de cette action par "
-        f"« {CONFIRMED_FLAG} » : l'agent créera exactement ces comptes. Sinon, posez "
-        f"« {REFUSED_FLAG} » et écrivez le motif dans cette action.",
+        texts.fill(texts.batch_confirm),
     ]
 
 
@@ -165,7 +162,7 @@ async def request_confirmations(
         done.changed += len(proposals) - len(ready)
         if not ready:
             continue
-        lines = confirmation_lines([payload for _, payload in ready], catalog)
+        lines = confirmation_lines([payload for _, payload in ready], catalog, queue.texts)
         action = await queue.post_batch(Anchor(validator), lines, confirmation=True)
         confirmation = Confirmation(action, "", (), _now())
         for proposal, _ in ready:
@@ -216,10 +213,11 @@ class _Writes:
 
     async def write(self, proposal: Proposal) -> str | None:
         """Create one account; return the line of the report."""
+        texts, company = self.queue.texts, proposal.source.id
         payload = await _current(self.store, self.queue, proposal, self.prefix)
         if payload is None:
             self.done.changed += 1
-            return f"- Société Boond {proposal.source.id} : modifiée dans Boond, non envoyée."
+            return texts.fill(texts.batch_changed, company=company)
         try:
             created = await asyncio.to_thread(self.writer.create, payload)
         except ClientError as error:
@@ -229,7 +227,7 @@ class _Writes:
             self.store.mark_written, proposal.subject, proposal.version, account
         )
         self.done.written.append(account.key)
-        return f"- Société Boond {proposal.source.id} → compte client {created}"
+        return texts.fill(texts.batch_created, company=company, account=created)
 
     async def _failed(self, proposal: Proposal, code: str) -> str | None:
         if code in RETRIED_ERRORS:
@@ -237,7 +235,8 @@ class _Writes:
             return None
         await asyncio.to_thread(self.store.mark_error, proposal.subject, proposal.version, code)
         self.done.failed.append(f"{proposal.source.key} {code}")
-        return f"- Société Boond {proposal.source.id} : refusée par Partner Central ({code})."
+        texts = self.queue.texts
+        return texts.fill(texts.batch_failed, company=proposal.source.id, code=code)
 
 
 async def write_confirmed(
@@ -271,11 +270,10 @@ async def _report(
 ) -> None:
     if not lines or validator is None:
         return
+    texts = queue.texts
     text = [
-        f"Co-sell AWS · {TITLE} · résultat",
-        f"Comptes clients créés dans Partner Central (catalog {catalog}) après vos deux "
-        "validations. AWS les rapproche de ses clients ; leur enrichissement arrivera en "
-        "note datée sur chaque société.",
+        texts.fill(texts.batch_report_heading, title=texts.title_batch),
+        texts.fill(texts.batch_report, catalog=catalog),
         "",
         *lines,
     ]

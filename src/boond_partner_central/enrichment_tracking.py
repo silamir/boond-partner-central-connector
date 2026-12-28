@@ -35,7 +35,7 @@ import asyncio
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
-from typing import Any, Final
+from typing import Any
 
 from botocore.exceptions import BotoCoreError, ClientError
 from mcp.shared.exceptions import MCPError
@@ -56,11 +56,7 @@ from boond_partner_central.mappings import MappingStore, Ref, partner_central
 from boond_partner_central.partner_central_reader import PartnerCentralReader
 from boond_partner_central.review_queue import Anchor, BoondReviewQueue, ReviewError
 from boond_partner_central.settings import Settings
-
-FOOTER: Final = (
-    "Note de Boond Co-sell Copilot, sans décision à prendre : rien n'est écrit dans "
-    "Partner Central."
-)
+from boond_partner_central.texts import Texts
 
 
 def lead_tracked(enrichment: Enrichment) -> dict[str, Any]:
@@ -150,14 +146,15 @@ class _Tracker:
             self.done.unchanged += 1  # another run has just noted it
             return
         found = [] if previous is None else changes(previous.tracked, reading.tracked)
-        heading = "évolution de l'enrichissement AWS" if previous else "enrichissement AWS"
+        texts = self.queue.texts
+        heading = texts.enrichment_changed if previous else texts.enrichment_first
         lines = [
-            f"Co-sell AWS · {heading} au {self.today:%d/%m/%Y}",
-            f"Société Boond {reading.company.id} · {title}.",
+            texts.fill(heading, date=f"{self.today:%d/%m/%Y}"),
+            texts.fill(texts.enrichment_company, company=reading.company.id, title=title),
             *([*found, ""] if found else []),
             *body,
             "",
-            FOOTER,
+            texts.fill(texts.enrichment_footer),
         ]
         try:
             await post_note(self.queue, reading.company, self.validator, lines)
@@ -200,11 +197,11 @@ async def _account_company(tracker: _Tracker, account: CustomerAccount, prefix: 
     return await asyncio.to_thread(_linked_company, tracker.store, account.ref)
 
 
-def _promise(account: CustomerAccount) -> list[str]:
+def _promise(account: CustomerAccount, texts: Texts) -> list[str]:
     if not account.promising:
         return []
     reasons = ", ".join(account.enrichment.reasons())
-    return [f"AWS juge ce compte prometteur ({reasons}) : une piste de co-sell à ouvrir."]
+    return [texts.fill(texts.enrichment_promising, reasons=reasons)]
 
 
 async def _account(
@@ -214,10 +211,11 @@ async def _account(
     tracked = account.tracked()
     if tracker.unchanged(previous, tracked) or tracker.done.more:
         return
+    texts = tracker.queue.texts
     await tracker.note(
         Reading(account.ref, company, tracked, account.version),
-        f"compte client Partner Central {account.ref.id}",
-        account.lines()[1:] + _promise(account),
+        texts.fill(texts.enrichment_account, account=account.ref.id),
+        account.lines()[1:] + _promise(account, texts),
         previous,
     )
 
@@ -254,7 +252,8 @@ async def _lead(
     elif tracker.unchanged(previous, reading.tracked):
         await asyncio.to_thread(tracker.snapshots.seen, reading.ref, reading.version)
     elif not tracker.done.more:
-        title = f"lead Partner Central {reading.ref.id}"
+        texts = tracker.queue.texts
+        title = texts.fill(texts.enrichment_lead, lead=reading.ref.id)
         await tracker.note(reading, title, details.enrichment.lines(), previous)
 
 
