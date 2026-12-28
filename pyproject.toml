@@ -48,8 +48,8 @@ module-name = "boond_partner_central"
 
 [tool.mypy]
 strict = true
-files = ["src", "tests", "examples", "fuzz"]
-mypy_path = ["src", "tests", "tests/agent"]
+files = ["src", "tests", "examples", "fuzz", "scripts"]
+mypy_path = ["src", "tests", "tests/agent", "scripts"]
 explicit_package_bases = true
 
 [[tool.mypy.overrides]]
@@ -59,6 +59,7 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["scripts"]
 addopts = ["--strict-markers", "--strict-config"]
 
 [tool.coverage.run]

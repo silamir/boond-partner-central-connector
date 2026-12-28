@@ -16,6 +16,11 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+### Ajouté
+
+- Publication du paquet sur PyPI à chaque release GitHub, sans jeton stocké
+  (« trusted publishing »).
+
 ## [0.5.0](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.5.0) - 2026-12-27
 
 ### Ajouté

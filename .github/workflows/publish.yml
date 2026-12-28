@@ -1,0 +1,74 @@
+name: Publication PyPI
+
+# Publie le paquet sur PyPI quand une release GitHub est publiée (OSS-07).
+#
+# Aucun jeton stocké : PyPI reconnaît ce workflow par OIDC (« trusted
+# publishing »). L'éditeur de confiance se déclare une fois sur PyPI, avec :
+#   - propriétaire et dépôt : silamir / boond-partner-central-connector
+#   - workflow : publish.yml
+#   - environnement : pypi
+#
+# Préparer la release : scripts/prepare_release.py.
+
+on:
+  release:
+    types: [published]
+
+concurrency:
+  group: publish-pypi
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Construire le paquet
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup runtimes from mise.toml
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          cache: false # le paquet publié ne dépend d'aucun cache
+
+      - name: Check that the tag is the version of the package
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(uv version --short)
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::Tag $TAG, mais pyproject.toml est en version $version."
+            exit 1
+          fi
+
+      - name: Build
+        run: uv build
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    name: Publier sur PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/boond-partner-central-connector/
+    permissions:
+      id-token: write # identité OIDC présentée à PyPI
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
