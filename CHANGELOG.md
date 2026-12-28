@@ -16,6 +16,8 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+## [0.6.0](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.6.0) - 2026-12-28
+
 ### Ajouté
 
 - `Settings.texts` : nom de l'agent, noms des flags Boond et textes des actions
