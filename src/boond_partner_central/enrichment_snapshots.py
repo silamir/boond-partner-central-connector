@@ -117,7 +117,7 @@ class EnrichmentSnapshots:
     def get(self, ref: Ref) -> Snapshot | None:
         key = {PARTITION_KEY: ref.key, SORT_KEY: SNAPSHOT}
         item = self._table.get_item(Key=key, ConsistentRead=True).get("Item")
-        return _snapshot(item) if item else None
+        return _snapshot(item) if item and "fingerprint" in item else None
 
     def claim(self, reading: Reading, previous: Snapshot | None, *, noted: bool = True) -> bool:
         """Record ``reading`` if the table still holds ``previous``; ``False`` otherwise.
@@ -139,7 +139,9 @@ class EnrichmentSnapshots:
                 item["previous"] = dict(previous.tracked)
         try:
             if previous is None:
-                self._table.put_item(Item=item, ConditionExpression="attribute_not_exists(pk)")
+                self._table.put_item(
+                    Item=item, ConditionExpression="attribute_not_exists(fingerprint)"
+                )
             else:
                 self._table.put_item(
                     Item=item,
@@ -153,33 +155,27 @@ class EnrichmentSnapshots:
         return True
 
     def release(self, ref: Ref, claimed: Mapping[str, Any], previous: Snapshot | None) -> None:
-        """Undo a claim whose note could not be posted: the next run tries again."""
-        values = {":claimed": fingerprint(claimed)}
-        if previous is None:
-            self._table.delete_item(
-                Key={PARTITION_KEY: ref.key, SORT_KEY: SNAPSHOT},
-                ConditionExpression="fingerprint = :claimed",
-                ExpressionAttributeValues=values,
-            )
-            return
-        item: dict[str, Any] = {
-            PARTITION_KEY: ref.key,
-            SORT_KEY: SNAPSHOT,
-            "company": previous.company.key,
-            "tracked": dict(previous.tracked),
-            "fingerprint": previous.fingerprint,
-            "version": previous.version,
-        }
-        optional = {
-            "noted_at": previous.noted_at,
-            "changed_at": previous.changed_at,
-            "previous": dict(previous.previous) if previous.previous is not None else None,
-        }
-        item |= {name: value for name, value in optional.items() if value is not None}
+        """Undo a claim whose note could not be posted: the next run tries again.
+
+        A first claim leaves an item with its key only, which counts as no enrichment: the
+        agent has no right to delete from the table.
+        """
+        item: dict[str, Any] = {PARTITION_KEY: ref.key, SORT_KEY: SNAPSHOT}
+        if previous is not None:
+            values = {
+                "company": previous.company.key,
+                "tracked": dict(previous.tracked),
+                "fingerprint": previous.fingerprint,
+                "version": previous.version,
+                "noted_at": previous.noted_at,
+                "changed_at": previous.changed_at,
+                "previous": dict(previous.previous) if previous.previous is not None else None,
+            }
+            item |= {name: value for name, value in values.items() if value is not None}
         self._table.put_item(
             Item=item,
             ConditionExpression="fingerprint = :claimed",
-            ExpressionAttributeValues=values,
+            ExpressionAttributeValues={":claimed": fingerprint(claimed)},
         )
 
     def seen(self, ref: Ref, version: str) -> None:
@@ -204,7 +200,8 @@ class EnrichmentSnapshots:
         found: dict[Ref, Snapshot] = {}
         while True:
             page = self._table.query(**kwargs)
-            found.update((s.ref, s) for s in map(_snapshot, page["Items"]))
+            claimed = [item for item in page["Items"] if "fingerprint" in item]
+            found.update((s.ref, s) for s in map(_snapshot, claimed))
             if "LastEvaluatedKey" not in page:
                 return found
             kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
