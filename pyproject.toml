@@ -31,6 +31,10 @@ dev = [
     "ruff>=0.17.7",
     "types-boto3[dynamodb,partnercentral-benefits,partnercentral-selling,s3]>=1.44.23",
 ]
+fuzz = [
+    # Wheels for Linux x86-64 only (no sdist): elsewhere, the group installs nothing.
+    "atheris>=3.1.0; sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
 pre-commit = [
     "pre-commit>=4.6.2",
 ]
@@ -44,9 +48,14 @@ module-name = "boond_partner_central"
 
 [tool.mypy]
 strict = true
-files = ["src", "tests", "examples"]
+files = ["src", "tests", "examples", "fuzz"]
 mypy_path = ["src", "tests", "tests/agent"]
 explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+# No type hints, and installed on Linux x86-64 only (the `fuzz` group).
+module = ["atheris"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

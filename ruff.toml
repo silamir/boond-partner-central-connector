@@ -9,3 +9,4 @@ known-first-party = ["boond_partner_central"]
 
 [lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106"]
+"fuzz/**" = ["S101"]
