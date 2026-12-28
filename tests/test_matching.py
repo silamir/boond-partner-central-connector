@@ -60,6 +60,9 @@ def test_name_similarity() -> None:
         ("localhost", None),
         ("pas un domaine", None),
         ("", None),
+        # Typed by hand in Boond: urlsplit rejects them, the match goes on without a domain.
+        ("http://[", None),
+        ("www.acme\uff0ffictive.fr", None),  # full-width solidus, a "/" once normalized
     ],
 )
 def test_registrable_domain(value: str, expected: str | None) -> None:
@@ -78,6 +81,10 @@ def test_registrable_domain(value: str, expected: str | None) -> None:
         ("12345678200003", None),
         ("DE123456789", None),
         ("", None),
+        # Digits that are not ASCII: superscripts, Arabic-Indic digits of SIREN_A.
+        ("12345678\u00b2", None),
+        ("\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0662", None),
+        ("FR11\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0662", None),
     ],
 )
 def test_siren_of(legal_id: str, expected: str | None) -> None:
