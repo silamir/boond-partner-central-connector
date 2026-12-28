@@ -53,11 +53,13 @@ from boond_partner_central.pipeline_write import request_pipeline_writes
 from boond_partner_central.review import sync_decisions
 from boond_partner_central.review_queue import BoondReviewQueue
 from boond_partner_central.settings import Settings
+from boond_partner_central.texts import DEFAULT_TEXTS, Texts
 
 ENVIRONMENT = {
     "BOOND_GATEWAY_URL": "MCP URL of the AgentCore Gateway in front of the Boond MCP server",
     "MAPPINGS_TABLE": "DynamoDB table of links and proposals",
     "PARTNER_NAME": "your company, as Claude should name it",
+    "AGENT_NAME": 'name of the agent in Boond and for Claude (default "Boond Co-sell Copilot")',
     "BOOND_STATES": 'JSON map of Boond opportunity states to ACE stages, e.g. {"28": "Qualified"}',
     "PARTNER_SOLUTION": "solution declared in each ACE draft (optional)",
     "BOOND_AWS_TOOL": 'Boond tool that marks an opportunity as involving AWS (default "aws")',
@@ -94,6 +96,8 @@ def settings_from_environment() -> Settings:
         boond_states={int(state): stage for state, stage in states.items()},
         solution=os.environ.get("PARTNER_SOLUTION") or DEFAULT_SOLUTION,
         aws_tool=os.environ.get("BOOND_AWS_TOOL") or "aws",
+        # Flags and texts of the Boond actions: other arguments of ``Texts``.
+        texts=Texts(agent=os.environ.get("AGENT_NAME") or DEFAULT_TEXTS.agent),
     )
 
 
@@ -129,10 +133,10 @@ async def run(request: Request) -> tuple[Conversation, dict[str, dict[str, Any]]
     steps: dict[str, dict[str, Any]] = {}
     async with (
         boond_gateway(gateway_url, aws, access.region) as gateway,
-        partner_central_agent(access, aws) as assistant,
+        partner_central_agent(access, aws, settings.texts.agent) as assistant,
     ):
         gateway_tools = await list_all_tools(gateway)
-        queue = BoondReviewQueue(gateway)
+        queue = BoondReviewQueue(gateway, settings.texts)
         validator_ref = boond("resource", validator) if validator else None
         catalog = access.catalog.value
         sources = Sources(gateway, reader, store)

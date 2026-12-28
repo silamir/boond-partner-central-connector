@@ -6,7 +6,7 @@ from enum import StrEnum
 from boond_partner_central.settings import Settings
 
 _SYSTEM = """\
-Tu es Boond Co-sell Copilot, l'assistant co-sell AWS de {partner}. {partner} suit ses \
+Tu es {agent}, l'assistant co-sell AWS de {partner}. {partner} suit ses \
 affaires dans BoondManager (Boond) et déclare ses opportunités AWS dans AWS Partner \
 Central (ACE). Ton rôle : garder les deux alignés, sans rien écrire toi-même.
 
@@ -57,12 +57,14 @@ pc#lead#…, pc#account#….
 
 
 def system_prompt(settings: Settings) -> str:
-    """System prompt, in the partner's name and with its Boond AWS tool.
+    """System prompt, with the names of the agent and the partner, and its Boond AWS tool.
 
     It depends only on the settings: it stays identical from one run to the next
     and is cached.
     """
-    return _SYSTEM.format(partner=settings.partner, aws_tool=settings.aws_tool)
+    return _SYSTEM.format(
+        agent=settings.texts.agent, partner=settings.partner, aws_tool=settings.aws_tool
+    )
 
 
 class Mode(StrEnum):

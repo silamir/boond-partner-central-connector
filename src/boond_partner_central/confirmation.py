@@ -42,6 +42,7 @@ from boond_partner_central.mappings import (
     TransitionRefused,
 )
 from boond_partner_central.review_queue import BoondReviewQueue, Draft, ReviewError, Verdict
+from boond_partner_central.texts import DEFAULT_TEXTS, Texts
 
 CONFIRMATION_TTL = timedelta(hours=47)
 """Time allowed for a confirmation, under the 48 hours of a Partner Central session."""
@@ -86,7 +87,9 @@ def known_target(proposal: Proposal, reply: Reply) -> Ref | None:
     return proposal.target
 
 
-def render_writes(writes: list[PendingWrite], explain: Explain | None = None) -> list[str]:
+def render_writes(
+    writes: list[PendingWrite], explain: Explain | None = None, texts: Texts = DEFAULT_TEXTS
+) -> list[str]:
     """Pending writes, field by field, for the salesperson.
 
     ``explain`` gives lines to show first, from the first write prepared by Partner Central:
@@ -97,15 +100,15 @@ def render_writes(writes: list[PendingWrite], explain: Explain | None = None) ->
     lines = explain(unwrap_payload(first.parameters)) if explain and first else []
     for write in writes:
         lines += [
-            f"Écriture Partner Central : {write.tool}",
+            texts.fill(texts.write, tool=write.tool),
             *field_lines(unwrap_payload(write.parameters)),
         ]
     return lines
 
 
-def gaps_with(expected: Mapping[str, Any]) -> Explain:
+def gaps_with(expected: Mapping[str, Any], texts: Texts = DEFAULT_TEXTS) -> Explain:
     """Gaps of the prepared write with the validated draft ``expected``."""
-    return lambda written: draft_gaps(dict(expected), written)
+    return lambda written: draft_gaps(dict(expected), written, texts)
 
 
 def _now() -> datetime:
@@ -238,9 +241,8 @@ async def _post(
     subject, version = proposal.subject, proposal.version
     draft = Draft(subject, version, "confirmation", proposal.target)
     anchor = await relay.queue.anchor_for(draft, relay.validator)
-    action = await relay.queue.post_confirmation(
-        subject, version, anchor, render_writes(reply.pending, explain=explain)
-    )
+    writes = render_writes(reply.pending, explain, relay.queue.texts)
+    action = await relay.queue.post_confirmation(subject, version, anchor, writes)
     confirmation = Confirmation(
         action=action,
         session_id=reply.session_id,

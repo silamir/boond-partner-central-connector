@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from boond_partner_central.ace_candidates import AWS_TOOL
 from boond_partner_central.ace_draft import DEFAULT_SOLUTION
 from boond_partner_central.customer_accounts import DEFAULT_PREFIX
+from boond_partner_central.texts import DEFAULT_TEXTS, Texts
 
 
 @dataclass(frozen=True)
@@ -68,3 +69,6 @@ class Settings:
     """Companies per batch: one Boond action validates them all."""
     push_batches_per_run: int = 5
     """New batches proposed by one run, at most."""
+    texts: Texts = DEFAULT_TEXTS
+    """Name of the agent, Boond flags and texts of the Boond actions. Give the same ones to
+    ``BoondReviewQueue`` and ``partner_central_agent``."""

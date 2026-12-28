@@ -18,8 +18,26 @@ Les sections suivantes sont utilisées :
 
 ### Ajouté
 
+- `Settings.texts` : nom de l'agent, noms des flags Boond et textes des actions
+  Boond, avec les valeurs actuelles par défaut. À passer aussi à
+  `BoondReviewQueue` et à `partner_central_agent`. Un gabarit qui demande un
+  champ inconnu est refusé à la construction des réglages.
+- Guide « Deploy it for your own company » (`docs/deploy.md`) et modèle
+  CloudFormation minimal (`examples/infrastructure.json`).
 - Publication du paquet sur PyPI à chaque release GitHub, sans jeton stocké
   (« trusted publishing »).
+
+### Supprimé
+
+- Constantes `TITLES`, `MATCH_TITLES`, `INSTRUCTIONS`, `CONFIRM_INSTRUCTIONS`,
+  `FLAG_NAMES` et `NOTE_TYPE` de `review_queue`, `BLOCKED` et `NOT_PREPARED` de
+  `pipeline_write` : leurs textes sont dans `texts`.
+
+### Corrigé
+
+- Une première note d'enrichissement refusée par Boond est bien retentée au run
+  suivant : l'annuler demandait `dynamodb:DeleteItem`, un droit que la
+  documentation ne donne pas à l'agent.
 
 ## [0.5.0](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.5.0) - 2026-12-27
 

@@ -26,17 +26,16 @@ from typing import Any, Final, Protocol
 
 from mcp.types import CallToolResult
 
-from boond_partner_central.mappings import Action, Ref, Subject, System, boond
+from boond_partner_central.mappings import Ref, Subject, System, boond
+from boond_partner_central.texts import DEFAULT_TEXTS, Texts
 
 TOOL_PREFIX: Final = "boond___"
-PENDING_FLAG: Final = "ACE à valider"
-VALIDATED_FLAG: Final = "ACE validé"
-REFUSED_FLAG: Final = "ACE refusé"
-TO_CONFIRM_FLAG: Final = "ACE à confirmer"
-CONFIRMED_FLAG: Final = "ACE confirmé"
-FLAG_NAMES: Final = (PENDING_FLAG, VALIDATED_FLAG, REFUSED_FLAG, TO_CONFIRM_FLAG, CONFIRMED_FLAG)
-"""Flags of both validations, in ``ReviewFlags`` order."""
-NOTE_TYPE: Final = "Note"
+PENDING_FLAG: Final = DEFAULT_TEXTS.flags.pending
+VALIDATED_FLAG: Final = DEFAULT_TEXTS.flags.validated
+REFUSED_FLAG: Final = DEFAULT_TEXTS.flags.refused
+TO_CONFIRM_FLAG: Final = DEFAULT_TEXTS.flags.to_confirm
+CONFIRMED_FLAG: Final = DEFAULT_TEXTS.flags.confirmed
+"""Default flag names; a deployment may change them (``Texts.flags``)."""
 PAGE_SIZE: Final = 100
 MAX_SUMMARY: Final = 4000
 MAX_WRITES: Final = 8000
@@ -44,33 +43,6 @@ MAX_WRITES: Final = 8000
 
 ANCHORS: Final = {"opportunity": "opportunityId", "contact": "contactId", "resource": "resourceId"}
 """Boond objects a validation action can be attached to, with their parameter."""
-
-TITLES: Final = {
-    Action.LEAD_TO_BOOND: "Créer dans Boond un lead AWS",
-    Action.OPPORTUNITY_TO_ACE: "Déclarer l'opportunité dans ACE",
-    Action.ACCOUNT_MAPPING: "Rapprocher le compte de Partner Central",
-    Action.PIPELINE_UPDATE: "Mettre à jour l'opportunité ACE",
-    Action.ACCOUNT_TO_PC: "Déclarer des comptes clients dans Partner Central",
-}
-MATCH_TITLES: Final = {
-    Action.OPPORTUNITY_TO_ACE: "Rapprocher l'opportunité de son opportunité ACE",
-}
-"""Title of a proposal that matches the object with an existing object (``target``)."""
-
-INSTRUCTIONS: Final = (
-    f"Pour décider, remplacez le flag « {PENDING_FLAG} » de cette action par "
-    f"« {VALIDATED_FLAG} » ou « {REFUSED_FLAG} ». En cas de refus, écrivez le motif "
-    "dans cette action. Rien n'est écrit dans Partner Central sans votre validation, "
-    "et Partner Central demande encore votre confirmation avant d'écrire."
-)
-
-CONFIRM_INSTRUCTIONS: Final = (
-    f"Pour confirmer, remplacez le flag « {TO_CONFIRM_FLAG} » de cette action par "
-    f"« {CONFIRMED_FLAG} » : Partner Central écrira exactement ce qui précède. Sinon, "
-    f"posez « {REFUSED_FLAG} » et écrivez le motif dans cette action. La demande de "
-    "Partner Central expire au bout de 47 heures : une réponse plus tardive n'est pas "
-    "transmise, et la demande est refaite dans une nouvelle action."
-)
 
 _FLAG_LINE = re.compile(r"\[flag #(\d+)\] \| ([^|\n]+)")
 _ACTION_LINE = re.compile(r"\[action #(\d+)\]")
@@ -96,6 +68,8 @@ class Verdict(StrEnum):
 
 @dataclass(frozen=True)
 class ReviewFlags:
+    """Boond IDs of the flags, in ``FlagNames`` order."""
+
     pending: int
     validated: int
     refused: int
@@ -107,36 +81,44 @@ def _text(result: CallToolResult) -> str:
     return "".join(getattr(block, "text", "") for block in result.content)
 
 
-def note_text(subject: Subject, version: str, summary: str, target: Ref | None = None) -> str:
+def note_text(
+    subject: Subject,
+    version: str,
+    summary: str,
+    target: Ref | None = None,
+    texts: Texts = DEFAULT_TEXTS,
+) -> str:
     """Return the action's HTML text: the object, Claude's proposal, then the instructions.
 
     Boond titles the action with the name of the record it is attached to: the first line of
     the text is what says which proposal it is.
     """
-    title = (MATCH_TITLES if target else TITLES).get(subject.action, TITLES[subject.action])
+    title = texts.title(subject.action, matched=target is not None)
     lines = [
-        f"Co-sell AWS · {title} · à valider",
-        "Proposition de l'agent Boond Co-sell Copilot.",
-        f"Objet : {subject.source.key} (version {version}).",
-        *([f"Rapproché de : {target.key}."] if target else []),
+        texts.fill(texts.proposal_heading, title=title),
+        texts.fill(texts.proposal_from),
+        texts.fill(texts.subject, subject=subject.source.key, version=version),
+        *([texts.fill(texts.matched_with, target=target.key)] if target else []),
         "",
         *summary.strip().splitlines(),
         "",
-        INSTRUCTIONS,
+        texts.fill(texts.decide),
     ]
     return _html(lines)
 
 
-def confirmation_text(subject: Subject, version: str, writes: list[str]) -> str:
+def confirmation_text(
+    subject: Subject, version: str, writes: list[str], texts: Texts = DEFAULT_TEXTS
+) -> str:
     """Return the confirmation's HTML text: what Partner Central will write, then what to do."""
     lines = [
-        f"Co-sell AWS · {TITLES[subject.action]} · à confirmer",
-        "Validation n° 2 : Partner Central attend votre confirmation pour écrire.",
-        f"Objet : {subject.source.key} (version {version}).",
+        texts.fill(texts.confirmation_heading, title=texts.title(subject.action)),
+        texts.fill(texts.confirmation_from),
+        texts.fill(texts.subject, subject=subject.source.key, version=version),
         "",
         *writes,
         "",
-        CONFIRM_INSTRUCTIONS,
+        texts.fill(texts.confirm),
     ]
     return _html(lines)
 
@@ -171,6 +153,8 @@ class BoondReviewQueue:
     """Validation actions in Boond, through the Gateway."""
 
     client: ToolCaller
+    texts: Texts = DEFAULT_TEXTS
+    """Flags looked up and texts written (``Settings.texts``)."""
     _flags: ReviewFlags | None = field(default=None, init=False)
     _note_types: dict[str, int] = field(default_factory=dict, init=False)
 
@@ -188,10 +172,10 @@ class BoondReviewQueue:
         """
         if self._flags is None:
             by_name = await self._flags_by_name()
-            missing = [name for name in FLAG_NAMES if name not in by_name]
+            missing = [name for name in self.texts.flags.names if name not in by_name]
             if missing:
                 raise ReviewError(f"flags absents de Boond : {', '.join(missing)}")
-            self._flags = ReviewFlags(*(by_name[name] for name in FLAG_NAMES))
+            self._flags = ReviewFlags(*(by_name[name] for name in self.texts.flags.names))
         return self._flags
 
     async def _flags_by_name(self) -> dict[str, int]:
@@ -201,22 +185,25 @@ class BoondReviewQueue:
     async def create_missing_flags(self) -> list[str]:
         """Create the missing validation flags in Boond; return their names."""
         existing = await self._flags_by_name()
-        created = [name for name in FLAG_NAMES if name not in existing]
+        created = [name for name in self.texts.flags.names if name not in existing]
         for name in created:
             await self._call("boond_flags_create", {"name": name})
         self._flags = None
         return created
 
     async def note_type(self, kind: str) -> int:
-        """Return the ID of the "Note" action type for an action attached to a ``kind``."""
+        """Return the ID of the ``Texts.note_type`` action type for an action on a ``kind``."""
         if kind not in self._note_types:
             result = await self._call(
                 "boond_application_dictionary", {"dictionaryType": f"setting.action.{kind}"}
             )
             text = _text(result)
-            found = re.search(r'"id"\s*:\s*(\d+)[^{}]*"value"\s*:\s*"' + NOTE_TYPE + '"', text)
+            name = self.texts.note_type
+            found = re.search(
+                r'"id"\s*:\s*(\d+)[^{}]*"value"\s*:\s*"' + re.escape(name) + '"', text
+            )
             if found is None:
-                raise ReviewError(f"type d'action « {NOTE_TYPE} » absent pour {kind}")
+                raise ReviewError(f"type d'action « {name} » absent pour {kind}")
             self._note_types[kind] = int(found.group(1))
         return self._note_types[kind]
 
@@ -250,7 +237,7 @@ class BoondReviewQueue:
         if not summary.strip() or len(summary) > MAX_SUMMARY:
             raise ValueError(f"résumé vide ou de plus de {MAX_SUMMARY} caractères")
         flags = await self.flags()
-        text = note_text(draft.subject, draft.version, summary, draft.target)
+        text = note_text(draft.subject, draft.version, summary, draft.target, self.texts)
         return await self._create(anchor, text, flags.pending)
 
     async def post_confirmation(
@@ -263,7 +250,7 @@ class BoondReviewQueue:
         if not writes or len("\n".join(writes)) > MAX_WRITES:
             raise ValueError(f"écriture vide ou de plus de {MAX_WRITES} caractères")
         flags = await self.flags()
-        text = confirmation_text(subject, version, writes)
+        text = confirmation_text(subject, version, writes, self.texts)
         return await self._create(anchor, text, flags.to_confirm)
 
     async def post_batch(self, anchor: Anchor, lines: list[str], *, confirmation: bool) -> Ref:

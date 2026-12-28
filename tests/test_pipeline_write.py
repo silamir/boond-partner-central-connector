@@ -25,8 +25,6 @@ from boond_partner_central.mappings import (
     partner_central,
 )
 from boond_partner_central.pipeline_write import (
-    BLOCKED,
-    NOT_PREPARED,
     UPDATE_TOOL,
     PipelineWrites,
     accepts,
@@ -34,6 +32,7 @@ from boond_partner_central.pipeline_write import (
     sides,
 )
 from boond_partner_central.review_queue import BoondReviewQueue
+from boond_partner_central.texts import DEFAULT_TEXTS
 
 if TYPE_CHECKING:
     from types_boto3_dynamodb.service_resource import Table
@@ -189,7 +188,7 @@ def test_a_write_other_than_the_fix_is_refused_and_explained_in_boond(
     assert failed is not None and (failed.state, failed.error_code) == (State.ERROR, NOT_AS_ASKED)
     (note,) = boond_api.actions.values()  # no confirmation: only the note
     assert note["flags"] == set()
-    assert note["arguments"]["text"].endswith(NOT_PREPARED)
+    assert note["arguments"]["text"].endswith(DEFAULT_TEXTS.not_prepared)
 
 
 @pytest.mark.parametrize(
@@ -238,14 +237,18 @@ def test_an_opportunity_under_aws_review_waits(store: MappingStore, boond_api: F
 
 
 @pytest.mark.parametrize(
-    ("boond", "code"),
+    ("boond", "code", "why"),
     [
-        ({"state": 2}, "closed_lost_reason"),  # "Closed Lost" in ACE
-        ({"closingDate": "2026-11-30"}, "close_date_past"),
+        (
+            {"state": 2},
+            "closed_lost_reason",
+            DEFAULT_TEXTS.blocked_closed_lost,
+        ),  # "Closed Lost" in ACE
+        ({"closingDate": "2026-11-30"}, "close_date_past", DEFAULT_TEXTS.blocked_close_date),
     ],
 )
 def test_a_fix_ace_would_refuse_is_not_asked_and_explained_in_boond(
-    store: MappingStore, boond_api: FakeBoond, boond: dict[str, Any], code: str
+    store: MappingStore, boond_api: FakeBoond, boond: dict[str, Any], code: str, why: str
 ) -> None:
     boond_api.opportunities["7"].update(boond)
     validated(store)
@@ -259,7 +262,7 @@ def test_a_fix_ace_would_refuse_is_not_asked_and_explained_in_boond(
     (note,) = boond_api.actions.values()
     assert note["arguments"]["opportunityId"] == "7"
     assert note["arguments"]["text"] == (
-        f"Co-sell AWS · opportunité ACE O1 non mise à jour<br>{BLOCKED[code]}"
+        f"Co-sell AWS · opportunité ACE O1 non mise à jour<br>{why}"
     )
     assert note["flags"] == set()
 
