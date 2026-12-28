@@ -8,7 +8,7 @@ Open-source bridge between [BoondManager](https://www.boondmanager.com/) and
 co-selling), with human validation in Boond and an example agent built on
 Claude.
 
-> **Status: first release.** The code comes from Silamir's internal co-sell
+> **Status: early releases.** The code comes from Silamir's internal co-sell
 > agent, with everything specific to Silamir taken out. Docstrings and
 > comments are in English. The prompt and tool descriptions read by Claude and
 > the exception messages are in French, and so are the texts written in Boond
@@ -87,7 +87,7 @@ flowchart TD
     write --> report["Result reported in Boond"]
 ```
 
-Both diagrams are also exported as PNG in [docs/diagrams](docs/diagrams).
+Both diagrams are also exported as PNG in [docs/diagrams](https://github.com/silamir/boond-partner-central-connector/tree/main/docs/diagrams).
 
 A new Partner Central lead takes the first validation only: once validated, it is
 created in Boond. A confirmation left unanswered for 47 hours expires, and the agent asks
@@ -130,7 +130,7 @@ again in a new note.
 
 ## Getting started
 
-[Deploy it for your own company](docs/deploy.md) goes from the prerequisites to
+[Deploy it for your own company](https://github.com/silamir/boond-partner-central-connector/blob/main/docs/deploy.md) goes from the prerequisites to
 the first validated proposal, with a minimal CloudFormation template.
 
 Describe your partner once, then hand it to the agent's toolbox:
@@ -173,7 +173,7 @@ propose, and nothing is written. Start with the `Sandbox` catalog.
 - `dynamodb:GetItem`, `Query`, `PutItem` and `UpdateItem` on the table and its
   indexes;
 - in the account linked to Partner Central, directly or through a role to
-  assume: the policy in [docs/partner-central-policy.json](docs/partner-central-policy.json),
+  assume: the policy in [docs/partner-central-policy.json](https://github.com/silamir/boond-partner-central-connector/blob/main/docs/partner-central-policy.json),
   limited to one catalog. Set the catalog in its conditions.
 
 **Configuration**, in environment variables:
@@ -212,7 +212,7 @@ or host the loop in Amazon Bedrock AgentCore Runtime as Silamir does.
 ## Installation
 
 ```bash
-uv add "boond-partner-central-connector @ git+https://github.com/silamir/boond-partner-central-connector@v0.2.0"
+uv add boond-partner-central-connector    # or: pip install boond-partner-central-connector
 ```
 
 ## Development
@@ -229,4 +229,4 @@ simulated by moto: they need no AWS account. Coverage is kept at 100 %.
 
 ## License
 
-[Apache License 2.0](./LICENSE). See [NOTICE](./NOTICE).
+[Apache License 2.0](https://github.com/silamir/boond-partner-central-connector/blob/main/LICENSE). See [NOTICE](https://github.com/silamir/boond-partner-central-connector/blob/main/NOTICE).
