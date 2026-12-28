@@ -82,6 +82,11 @@ avec le template `.gitmessage` préchargé.
    fait échouer le workflow.
 6. **`persist-credentials: false` sur tout `actions/checkout`** qui n'a pas
    besoin de pousser, pour éviter que le token reste dans `.git/config`.
+7. **Permissions en lecture seule au niveau du workflow** (`contents: read`
+   ou `{}`) ; tout droit d'écriture se déclare sur le seul job qui en a besoin.
+8. **Pas d'installation sans hash en CI** : pas de `pip install pkg==x.y`
+   ni de `npm install pkg@x.y` dans un workflow. Passer par un lock
+   (`uv sync --locked`, `npm ci`), que Dependabot tient à jour.
 
 ## Style de code
 
@@ -99,6 +104,8 @@ Workflows GitHub Actions exécutés sur chaque PR contre `main` :
 - `commitlint.yml` — validation des messages de commit
 - `scorecard.yml` — score OpenSSF Scorecard
 - `dependency-review.yml` — bloque les PRs qui ajoutent des deps avec CVE
+- `codeql.yml` — analyse statique (SAST) du code Python et des workflows
+- `fuzz.yml` — fuzzing Atheris du rapprochement d'entreprises (`fuzz/`)
 - `qlty.yml` — Qlty check (linters multi-langages + smells + zizmor sur les workflows)
 - `qlty-coverage.yml` — couverture de tests vers Qlty Cloud (squelette à activer par projet)
 

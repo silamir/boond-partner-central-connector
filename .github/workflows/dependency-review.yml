@@ -25,12 +25,15 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: write # pour le résumé en commentaire
 
 jobs:
   review:
     name: Dependency review
     runs-on: ubuntu-latest
+    # Droit d'écriture limité à ce job (OpenSSF Scorecard « Token-Permissions »).
+    permissions:
+      contents: read
+      pull-requests: write # pour le résumé en commentaire
     # Gratuit sur dépôt public. Sur privé/interne, dependency review relève de
     # GitHub Code Security : une fois le produit activé sur le dépôt, poser
     #   gh variable set CODE_SECURITY_ENABLED --body true

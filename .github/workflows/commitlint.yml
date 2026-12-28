@@ -26,15 +26,18 @@ jobs:
       - name: Setup runtimes from mise.toml
         uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
 
-      # Versions épinglées : elles doivent rester alignées sur celles utilisées
-      # par le hook pre-commit (alessandrojcm/commitlint-pre-commit-hook), sinon
-      # un commit peut passer en local et échouer en CI (ou l'inverse). Le hook
-      # v9.26.0 embarque @commitlint/cli ^21.1.0.
-      - name: Install commitlint (pinned)
-        run: npm install --no-save @commitlint/cli@21.2.2 @commitlint/config-conventional@21.2.2
+      # Versions dans package.json, hashes dans package-lock.json : `npm ci`
+      # refuse tout paquet dont l'intégrité diffère du lock, là où un
+      # `npm install pkg@x.y.z` ne vérifie rien (OpenSSF Scorecard
+      # « Pinned-Dependencies »). Aucun script d'installation n'est utile ici.
+      # Les versions doivent rester alignées sur celles du hook pre-commit
+      # (alessandrojcm/commitlint-pre-commit-hook, `additional_dependencies`),
+      # sinon un commit peut passer en local et échouer en CI (ou l'inverse).
+      - name: Install commitlint (locked, hash-verified)
+        run: npm ci --ignore-scripts
 
       - name: Validate commit messages
-        run: |
-          npx commitlint --verbose \
-            --from="${{ github.event.pull_request.base.sha }}" \
-            --to="${{ github.event.pull_request.head.sha }}"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: npx --no-install commitlint --verbose --from="$BASE_SHA" --to="$HEAD_SHA"

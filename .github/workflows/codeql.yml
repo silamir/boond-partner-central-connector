@@ -1,0 +1,67 @@
+name: CodeQL
+
+# Analyse statique (SAST) du code Python et des workflows GitHub Actions.
+# Les alertes remontent dans l'onglet « Security > Code scanning ».
+#
+# Gitleaks ne cherche que des secrets : CodeQL couvre les failles du code
+# lui-même (injections, chemins, désérialisation…) et des workflows
+# (template injection, permissions, actions non épinglées). Il tourne sur
+# chaque PR et chaque push sur main, ce qu'attend aussi OpenSSF Scorecard
+# (check « SAST »).
+#
+# Gratuit sur dépôt public. Sur privé/interne, l'ingestion relève de GitHub
+# Code Security : une fois le produit activé sur le dépôt,
+#   gh variable set CODE_SECURITY_ENABLED --body true
+# Sans cela le job se skippe au lieu d'échouer à chaque PR.
+#
+# Doc : https://docs.github.com/code-security/code-scanning
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1" # Lundi 06:00 UTC : nouvelles requêtes CodeQL
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    if: >-
+      github.event.repository.visibility == 'public' ||
+      vars.CODE_SECURITY_ENABLED == 'true'
+    # Droit d'écriture limité à ce job (OpenSSF Scorecard « Token-Permissions »).
+    permissions:
+      contents: read
+      security-events: write # upload des résultats dans code scanning
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, python]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Python est interprété : pas de build, CodeQL lit les sources.
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}

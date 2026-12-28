@@ -29,15 +29,19 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
-permissions:
-  contents: write
-  pull-requests: write
-  issues: write
+# Aucun droit au niveau du workflow : chaque job déclare les siens, pour
+# qu'un job ajouté plus tard ne parte pas en écriture par défaut
+# (OpenSSF Scorecard « Token-Permissions »).
+permissions: {}
 
 jobs:
   release-please:
     name: Release-please
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # tag, release GitHub, CHANGELOG.md
+      pull-requests: write # PR « chore: release X.Y.Z »
+      issues: write # labels « autorelease: pending / tagged »
     steps:
       - name: Run release-please
         uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4

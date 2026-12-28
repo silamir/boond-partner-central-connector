@@ -107,7 +107,9 @@ _MULTI_PART_SUFFIXES: Final = frozenset(_SUFFIXES.split())
 _HOST: Final = re.compile(r"^[a-z0-9-]+(?:\.[a-z0-9-]+)+$")
 _NOT_WORD: Final = re.compile(r"[^a-z0-9]+")
 _DOTTED: Final = re.compile(r"\b((?:[a-z]\.){1,3}[a-z]?)(?=\s|$)")
-_FRENCH_VAT: Final = re.compile(r"^FR[0-9A-Z]{2}(\d{9})$")
+# [0-9] and not \d: \d also matches other scripts' digits ("٣"), which are no SIREN.
+_FRENCH_VAT: Final = re.compile(r"^FR[0-9A-Z]{2}([0-9]{9})$")
+_DIGITS: Final = re.compile(r"[0-9]+")
 
 
 def _ascii(value: str) -> str:
@@ -148,7 +150,10 @@ def registrable_domain(value: str) -> str | None:
     if "@" in text:
         host = text.rsplit("@", 1)[1]
     else:
-        host = urlsplit(text if "://" in text else f"//{text}").hostname or ""
+        try:
+            host = urlsplit(text if "://" in text else f"//{text}").hostname or ""
+        except ValueError:  # "http://[", a full-width "/"…: no usable host
+            return None
     host = host.strip(".")
     if not _HOST.fullmatch(host):
         return None
@@ -169,7 +174,7 @@ def siren_of(legal_id: str) -> str | None:
     """Return the SIREN of a SIREN, a SIRET or a French VAT number, if it is valid."""
     compact = re.sub(r"[\s.-]", "", legal_id.upper())
     vat = _FRENCH_VAT.fullmatch(compact)
-    digits = vat.group(1) if vat else (compact if compact.isdigit() else "")
+    digits = vat.group(1) if vat else (compact if _DIGITS.fullmatch(compact) else "")
     if len(digits) == 14 and _luhn(digits):
         digits = digits[:9]
     if len(digits) == 9 and _luhn(digits):

@@ -1,0 +1,63 @@
+name: Fuzzing
+
+# Fuzzing guidé par la couverture (Atheris, libFuzzer) des fonctions qui lisent
+# du texte saisi dans Boond ou Partner Central : sites web, e-mails, SIREN,
+# noms d'entreprise (fuzz/fuzz_matching.py). Une entrée qui fait planter le
+# rapprochement fait échouer le job ; elle est jointe en artefact
+# `fuzz-crashes`, à rejouer en local (cf. docstring du harnais).
+#
+# 1 minute sur chaque PR et chaque push sur main, 10 minutes chaque semaine.
+# C'est aussi ce qu'attend OpenSSF Scorecard (check « Fuzzing »).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1" # Lundi 06:00 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  matching:
+    name: Fuzz matching
+    # x86-64 obligatoire : Atheris ne publie pas d'autre wheel.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup runtimes from mise.toml
+        uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+
+      # Le projet et le groupe `fuzz` (Atheris), versions et hashes de uv.lock.
+      - name: Install dependencies (locked, hash-verified)
+        run: uv sync --locked --no-dev --group fuzz
+
+      - name: Fuzz the matching
+        env:
+          SECONDS_TO_RUN: ${{ github.event_name == 'schedule' && '600' || '60' }}
+        run: |
+          mkdir -p crashes
+          uv run --no-sync python fuzz/fuzz_matching.py \
+            -max_total_time="$SECONDS_TO_RUN" \
+            -artifact_prefix=crashes/ \
+            -print_final_stats=1
+
+      - name: Upload crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-crashes
+          path: crashes/
+          retention-days: 14
+          if-no-files-found: ignore

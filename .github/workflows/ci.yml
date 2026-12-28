@@ -20,10 +20,6 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  # Version épinglée pour que local et CI exécutent le même pre-commit.
-  PRE_COMMIT_VERSION: "4.6.2"
-
 jobs:
   pre-commit:
     name: Pre-commit hooks
@@ -46,11 +42,16 @@ jobs:
           key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
           restore-keys: pre-commit-${{ runner.os }}-
 
-      - name: Install pre-commit
-        run: pip install "pre-commit==${PRE_COMMIT_VERSION}"
+      # pre-commit vient du groupe `pre-commit` de pyproject.toml : uv.lock
+      # épingle sa version et le hash de chaque paquet, y compris ses
+      # dépendances, et `--locked` refuse un lock désynchronisé. Un
+      # `pip install pre-commit==X` ne vérifie aucun hash (OpenSSF Scorecard
+      # « Pinned-Dependencies »). Dependabot (écosystème uv) le tient à jour.
+      - name: Install pre-commit (locked, hash-verified)
+        run: uv sync --locked --only-group pre-commit
 
       - name: Run all hooks
-        run: pre-commit run --all-files --show-diff-on-failure --color=always
+        run: uv run --no-sync pre-commit run --all-files --show-diff-on-failure --color=always
 
   python:
     name: Python (ruff, mypy)
