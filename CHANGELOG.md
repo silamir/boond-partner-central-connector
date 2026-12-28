@@ -31,6 +31,12 @@ Les sections suivantes sont utilisées :
   `FLAG_NAMES` et `NOTE_TYPE` de `review_queue`, `BLOCKED` et `NOT_PREPARED` de
   `pipeline_write` : leurs textes sont dans `texts`.
 
+### Corrigé
+
+- Une première note d'enrichissement refusée par Boond est bien retentée au run
+  suivant : l'annuler demandait `dynamodb:DeleteItem`, un droit que la
+  documentation ne donne pas à l'agent.
+
 ## [0.5.0](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.5.0) - 2026-12-27
 
 ### Ajouté

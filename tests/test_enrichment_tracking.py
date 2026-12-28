@@ -193,7 +193,11 @@ def test_with_a_scope_flag_only_its_companies_get_notes(table: "Table") -> None:
     assert (done.first, done.unlinked) == (["pc#account#cust-acc-1"], 1)
 
 
-def test_a_note_refused_by_boond_is_tried_again_by_the_next_run(table: "Table") -> None:
+def test_a_note_refused_by_boond_is_tried_again_by_the_next_run(
+    table: "Table", monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The agent's role cannot delete from the table.
+    monkeypatch.setattr(table, "delete_item", None, raising=False)
     api = FakeBoond()
     api.errors["boond_actions_create"] = "BoondManager API 500"
     reader = Reader(customer_account(), customer_account("cust-acc-2", modified=LATER))
@@ -202,6 +206,7 @@ def test_a_note_refused_by_boond_is_tried_again_by_the_next_run(table: "Table") 
 
     assert failed.failed == ["pc#account#cust-acc-1", "pc#account#cust-acc-2"]
     assert EnrichmentSnapshots(table).get(ACCOUNT) is None  # the claim is undone
+    assert EnrichmentSnapshots(table).all() == {}
 
     del api.errors["boond_actions_create"]
     retried = run(api, reader, table)
