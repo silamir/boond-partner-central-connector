@@ -1,13 +1,12 @@
 [project]
 name = "boond-partner-central-connector"
-version = "0.5.0"
+version = "0.6.0"
 description = "Bridge between BoondManager and AWS Partner Central, with an example Claude agent"
 readme = "README.md"
 requires-python = ">=3.13"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 classifiers = [
-    "License :: OSI Approved :: Apache Software License",
     "Programming Language :: Python :: 3.13",
     "Typing :: Typed",
 ]
@@ -20,6 +19,7 @@ dependencies = [
 
 [project.urls]
 Repository = "https://github.com/silamir/boond-partner-central-connector"
+Changelog = "https://github.com/silamir/boond-partner-central-connector/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 dev = [
