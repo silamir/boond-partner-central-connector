@@ -24,6 +24,8 @@ Les sections suivantes sont utilisées :
   champ inconnu est refusé à la construction des réglages.
 - Guide « Deploy it for your own company » (`docs/deploy.md`) et modèle
   CloudFormation minimal (`examples/infrastructure.json`).
+- Publication du paquet sur PyPI à chaque release GitHub, sans jeton stocké
+  (« trusted publishing »).
 
 ### Supprimé
 

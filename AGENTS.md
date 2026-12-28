@@ -47,7 +47,7 @@ mise install   # installe Python, Node, et toute autre version listée
 | `qlty fmt` | Auto-format Qlty sur les fichiers changés |
 | `qlty smells --all` | Détecter duplication, complexité, fonctions trop longues |
 | `git feat auth "ajouter SSO"` | Commit `feat(auth): ajouter SSO` |
-| `gh workflow run release-please` | Déclencher une PR de release manuellement |
+| `uv run python scripts/prepare_release.py` | Préparer la branche d'une release |
 | `gh workflow run label-sync` | Re-synchroniser les labels du repo |
 | `gh workflow run mise-outdated` | Relever les runtimes `mise.toml` en retard |
 
@@ -132,15 +132,19 @@ couverture. Configuration dans [`.qlty/qlty.toml`](./.qlty/qlty.toml).
 
 ## Releases
 
-Géré par `release-please` en **déclenchement manuel uniquement** :
+L'organisation interdit aux GitHub Actions d'ouvrir des pull requests : le
+workflow `release-please` ne peut pas créer la sienne. Une release se prépare
+en local, depuis un `main` à jour :
 
 ```bash
-gh workflow run release-please
+uv run python scripts/prepare_release.py   # ou avec une version : … 1.0.0
 ```
 
-Le workflow crée / met à jour une PR `chore: release X.Y.Z`. Le merge de
-cette PR produit le tag SemVer, la release GitHub et le `CHANGELOG.md`
-actualisé. La version est dérivée des Conventional Commits accumulés.
+Le script reprend la section « Non publié » de `CHANGELOG.md`, met la version à
+jour partout et crée la branche `release/X.Y.Z` avec un commit. Une personne
+ouvre la PR, puis, une fois celle-ci fusionnée, publie la release GitHub
+(commandes affichées par le script). Cette release déclenche `publish.yml`, qui
+publie le paquet sur PyPI par OIDC, sans jeton stocké.
 
 ## Don'ts
 
@@ -162,7 +166,7 @@ actualisé. La version est dérivée des Conventional Commits accumulés.
 | `docs/OUTILS.md` | Inventaire de l'outillage : rôle de chaque outil, sa config, sa doc |
 | `CONTRIBUTING.md` | Workflow contributeur détaillé |
 | `SECURITY.md` | Politique de remontée de vulnérabilités |
-| `CHANGELOG.md` | Historique des releases (généré par release-please) |
+| `CHANGELOG.md` | Historique des releases ; écrire sous « Non publié » |
 | `.github/CODEOWNERS` | Qui review quoi |
 | `mise.toml` | Versions de runtimes |
 | `.pre-commit-config.yaml` | Hooks actifs |
