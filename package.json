@@ -1,0 +1,10 @@
+{
+  "name": "boond-partner-central-connector-tooling",
+  "private": true,
+  "description": "Outillage Node de la CI (commitlint). Le connecteur lui-même est en Python.",
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0"
+  }
+}

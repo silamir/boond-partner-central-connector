@@ -31,6 +31,9 @@ dev = [
     "ruff>=0.17.7",
     "types-boto3[dynamodb,partnercentral-benefits,partnercentral-selling,s3]>=1.44.23",
 ]
+pre-commit = [
+    "pre-commit>=4.6.2",
+]
 
 [build-system]
 requires = ["uv_build>=0.12.10,<0.15"]

@@ -69,26 +69,30 @@ updates:
   #     fichier, couvert par le workflow .github/workflows/mise-outdated.yml,
   #     qui tient à jour une issue récapitulative une fois par mois.
   #
-  # - package-ecosystem: npm
-  #   directory: "/"
-  #   schedule:
-  #     interval: weekly
-  #     day: monday
-  #     time: "06:00"
-  #     timezone: Europe/Paris
-  #   open-pull-requests-limit: 10
-  #   commit-message:
-  #     prefix: build
-  #     prefix-development: chore
-  #     include: scope
-  #   labels:
-  #     - dependencies
-  #     - javascript
-  #   groups:
-  #     dev-dependencies:
-  #       dependency-type: development
-  #
-  # (Python : voir le bloc uv actif ci-dessous.)
+  # (Node et Python : voir les blocs actifs ci-dessous.)
+
+  # --- Node (outillage CI) ------------------------------------------------
+  # package.json + package-lock.json à la racine : commitlint pour la CI.
+  # ⚠️  Un bump de @commitlint/* doit être reporté à la main dans
+  #     `additional_dependencies` du hook commitlint (.pre-commit-config.yaml).
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Paris
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: ci
+      include: scope
+    labels:
+      - dependencies
+      - javascript
+    groups:
+      commitlint:
+        patterns:
+          - "@commitlint/*"
 
   # --- Python (uv) ------------------------------------------------------
   # pyproject.toml + uv.lock à la racine.
