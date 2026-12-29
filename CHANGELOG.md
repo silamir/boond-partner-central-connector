@@ -16,6 +16,8 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+## [0.7.1](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.7.1) - 2026-12-29
+
 ### Corrigé
 
 - Mappage automatique : chaque compte client est lu en entier avant d'être comparé
