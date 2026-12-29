@@ -57,7 +57,8 @@ def hygiene_tools(
         dans ACE ne sont pas du même ordre de grandeur : une information à vérifier,
         jamais une correction à proposer), dormant (opportunité ouverte sans changement depuis
         30 jours), boond_unreadable. Une opportunité ACE sans lien Boond n'est
-        signalée que si elle dort. Ne renvoie que les opportunités avec écart.
+        signalée que si elle dort, et jamais si AWS l'a rejetée. Ne renvoie que
+        les opportunités avec écart.
         """
         try:
             reviews, labels = await asyncio.gather(

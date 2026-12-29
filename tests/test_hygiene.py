@@ -207,6 +207,25 @@ def test_review_compares_linked_pairs_and_flags_dormant_unlinked_ones(table: "Ta
     ]
 
 
+def test_a_rejected_opportunity_is_followed_only_if_linked(table: "Table") -> None:
+    store = MappingStore(table)
+    link(store, 2987, "O1")
+    boond_api = FakeBoond()
+    boond_api.opportunity_details(
+        2987, state=11, closingDate="2027-02-15", updateDate=RECENT.isoformat()
+    )
+    rejected = [summary("O1", "Qualified", RECENT), summary("O2", "Prospect", OLD)]
+    for one in rejected:
+        one["LifeCycle"]["ReviewStatus"] = "Rejected"
+    reviews = asyncio.run(
+        review_pipeline(FakeReader(*rejected), store, boond_api, NOW, SETTINGS)  # type: ignore[arg-type]
+    )
+    assert [review.gaps for review in reviews] == [
+        [Gap("stage", "Business Validation", "Qualified")],
+        [],
+    ]
+
+
 def test_state_labels_come_from_the_boond_dictionary() -> None:
     boond_api = FakeBoond()
     assert asyncio.run(state_labels(boond_api))[28] == "2a. Qualified lead (Piste qualifiée)"

@@ -16,6 +16,12 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+### Corrigé
+
+- Une opportunité ACE rejetée par AWS garde une étape ouverte (« Prospect ») :
+  sans lien avec Boond, elle n'apparaît plus dans la carte des comptes ni parmi
+  les opportunités dormantes. Liée à Boond, elle reste suivie.
+
 ## [0.6.0](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.6.0) - 2026-12-28
 
 ### Ajouté
