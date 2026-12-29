@@ -16,6 +16,8 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+## [0.8.0](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.8.0) - 2026-12-29
+
 ### Ajouté
 
 - Pistes Boond → prospects Partner Central (`Settings.prospect_states`, vide par
