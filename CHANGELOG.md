@@ -16,6 +16,8 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+## [0.6.1](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.6.1) - 2026-12-29
+
 ### Corrigé
 
 - Une opportunité ACE rejetée par AWS garde une étape ouverte (« Prospect ») :
