@@ -42,8 +42,18 @@ Claude.
   missing accounts created and the changes of name, website and country in Boond
   carried over at each run, with a report in Boond. Likely duplicates are held
   back, values that already differ are listed rather than overwritten, and
-  nothing is deleted. This covers customer accounts only: leads and
-  opportunities always keep their two validations.
+  nothing is deleted. This covers customer accounts only: opportunities always
+  keep their two validations.
+- **Turn Boond leads into Partner Central prospects** (`Settings.prospect_states`,
+  empty by default). An AWS opportunity still in one of these Boond states is
+  matched with the prospects AWS already knows: a sure match is linked, an
+  uncertain one is asked in Boond. With `Settings.prospects_automatic` (off by
+  default), a lead that matches nothing is **created as a prospect with no
+  validation**: the company, and the name, e-mail and job title of its contact, are
+  sent to AWS, and a Boond note says exactly what was sent. Partner Central cannot
+  delete a prospect. The AWS enrichment and the recommended next step are then
+  noted on the Boond opportunity. Once the lead is qualified in Boond, it is
+  proposed for ACE as any other opportunity, with both validations.
 - **Report AWS invitations**: an engagement invitation received and not yet
   accepted (opportunity, lead or account plan) is matched with a Boond company,
   and an opportunity when it can be, then noted once in Boond with its expiry
@@ -97,19 +107,22 @@ flowchart TD
 Both diagrams are also exported as PNG in [docs/diagrams](https://github.com/silamir/boond-partner-central-connector/tree/main/docs/diagrams).
 
 A new Partner Central lead takes the first validation only: once validated, it is
-created in Boond. A confirmation left unanswered for 47 hours expires, and the agent asks
+created in Boond. A prospect created from a Boond lead, and an automatic customer
+account, take no validation, if the partner turned that on. A confirmation left unanswered for 47 hours expires, and the agent asks
 again in a new note.
 
 ## Package layout
 
 | Module | Role |
 |---|---|
-| `settings` | `Settings`: what belongs to the partner (name, Boond state to ACE stage map, solution, Boond AWS tool, account map scope, customer account prefix, enrichment notes per run, amount gap ratio, `scope`, `texts`) |
+| `settings` | `Settings`: what belongs to the partner (name, Boond state to ACE stage map, solution, Boond AWS tool, account map scope, customer account prefix, prospect states, enrichment notes per run, amount gap ratio, `scope`, `texts`) |
 | `texts` | Name of the agent, Boond flags, and every sentence written in a Boond action (`Settings.texts`) |
 | `partner_central`, `partner_central_reader`, `fields` | Partner Central access (`PartnerCentralAccess`: region, catalog, optional role to assume) and paginated reads |
 | `boond_records`, `boond_companies`, `matching` | Boond reads through MCP, and scoring of Boond records against Partner Central |
 | `ace_candidates`, `ace_draft`, `ace_write` | Boond opportunities to declare, ACE drafts, ACE writes after both validations |
 | `leads`, `lead_boond` | Partner Central leads, and their creation in Boond once validated |
+| `prospect_leads`, `prospect_draft`, `prospect_plan` | Boond opportunities still leads, the prospect built from each one, and what to do with it: link, ask or create (read only) |
+| `prospect_sync`, `prospect_tracking`, `prospect_notes` | Links and creations of prospects, their AWS enrichment requested once and noted on the Boond opportunity, and the notes posted only once |
 | `scope` | Optional restriction of the proposals to some Boond managers, agencies or a flag (`Settings.scope`) |
 | `hygiene`, `pipeline_write` | Pipeline gaps, and the update of ACE once a fix is validated |
 | `account_map`, `account_sources`, `account_report`, `account_history` | Account map, its Markdown and JSON reports, and the status of each account over time (in the table) |

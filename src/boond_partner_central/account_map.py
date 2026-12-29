@@ -10,8 +10,9 @@ fixed rules (not from Claude). The first status that applies wins:
     (``Settings.aws_tool``, "aws" by default) without being declared in ACE
     (same rule as ``ace_candidates``, plus the declarations validated and not
     written yet);
-3. ``lead_to_work``: a Partner Central lead is linked to it, or is most
-    likely this company, and has not been rejected;
+3. ``lead_to_work``: an AWS opportunity is still a lead in Boond
+    (``Settings.prospect_states``), or a Partner Central lead is linked to the
+    company, or is most likely this company, and has not been rejected;
 4. ``account_to_activate``: a cross prospect. AWS knows the company as a
     Partner Central customer account and finds it promising (account planning,
     an eligible program or a high solution score), with no co-sell under way;
@@ -62,6 +63,7 @@ from boond_partner_central.ace_candidates import undeclared
 from boond_partner_central.boond_records import flag_id
 from boond_partner_central.enrichment_tracking import Cosell, recent_changes
 from boond_partner_central.mappings import Ref, State
+from boond_partner_central.prospect_leads import AwsOpportunity, aws_leads
 from boond_partner_central.settings import Settings
 
 CHANGES_DAYS: Final = 7
@@ -93,6 +95,8 @@ class Signals:
     to_register: list[AceCandidate] = field(default_factory=list)
     leads: list[LeadSignal] = field(default_factory=list)
     opportunities: list[BoondOpportunity] = field(default_factory=list)
+    prospects: list[AwsOpportunity] = field(default_factory=list)
+    """AWS opportunities still leads in Boond, with their Partner Central prospect if any."""
     accounts: list[AccountSignal] = field(default_factory=list)
     """Customer accounts: they bring the company into scope only if promising."""
 
@@ -103,7 +107,8 @@ class Signals:
     @property
     def accounts_only(self) -> bool:
         """Only customer accounts: the company comes into scope through AWS alone."""
-        return not (self.ace or self.to_register or self.leads or self.opportunities)
+        followed = (self.ace, self.to_register, self.prospects, self.leads, self.opportunities)
+        return not any(followed)
 
     def __bool__(self) -> bool:
         return not self.accounts_only or bool(self.promising)
@@ -262,7 +267,16 @@ def _register_action(signals: Signals, today: date) -> str:
     return f"Déclarer « {first.title} » (Boond {first.opportunity.id}) dans ACE"
 
 
+def _prospect_action(prospect: AwsOpportunity) -> str:
+    title, ident = prospect.boond.title, prospect.ref.id
+    if prospect.lead is None:
+        return f"Compléter et qualifier la piste « {title} » (Boond {ident}), sans prospect AWS"
+    return f"Qualifier la piste « {title} » (Boond {ident}, prospect AWS {prospect.lead.id})"
+
+
 def _lead_action(signals: Signals, today: date) -> str:
+    if signals.prospects:
+        return _prospect_action(signals.prospects[0])
     first = signals.leads[0]
     if first.linked:
         return f"Qualifier le lead {first.lead.id} et ouvrir l'opportunité dans Boond"
@@ -305,7 +319,7 @@ def status_of(signals: Signals) -> Status:
         return Status.ACTIVE_CO_SELL
     if signals.to_register:
         return Status.TO_REGISTER
-    if signals.leads:
+    if signals.prospects or signals.leads:
         return Status.LEAD_TO_WORK
     if signals.promising:
         return Status.ACCOUNT_TO_ACTIVATE
@@ -316,8 +330,11 @@ def classify(company: Ref, name: str, signals: Signals, today: date) -> Account:
     """Status and next action of ``company``; ``signals`` is never empty."""
     status = status_of(signals)
     boond_ids = dict.fromkeys(
-        [c.opportunity.id for c in signals.to_register] + [o.ref.id for o in signals.opportunities]
+        [c.opportunity.id for c in signals.to_register]
+        + [p.ref.id for p in signals.prospects]
+        + [o.ref.id for o in signals.opportunities]
     )
+    leads = [p.lead.id for p in signals.prospects if p.lead] + [s.lead.id for s in signals.leads]
     return Account(
         company=company,
         name=name,
@@ -326,7 +343,7 @@ def classify(company: Ref, name: str, signals: Signals, today: date) -> Account:
         ace=tuple(dict.fromkeys(s.opportunity.id for s in signals.ace)),
         boond=tuple(boond_ids),
         ace_stages=tuple(dict.fromkeys(f"{s.opportunity.id} ({s.stage})" for s in signals.ace)),
-        leads=tuple(dict.fromkeys(s.lead.id for s in signals.leads)),
+        leads=tuple(dict.fromkeys(leads)),
         customer_accounts=tuple(dict.fromkeys(s.account.id for s in signals.accounts)),
         aws_reasons=tuple(dict.fromkeys(r for s in signals.promising for r in s.reasons)),
     )
@@ -400,9 +417,13 @@ async def build_account_map(sources: Sources, *, settings: Settings, today: date
     customer, account_unmapped = await account_signals(
         reader, store, companies, settings.account_prefix
     )
-    aws = [AceCandidate(o.ref, o.title) for o in scoped if o.aws]
+    known = await aws_leads(store, scoped, settings)
+    prospects = [found for found in known if found.is_prospect]
+    aws = [AceCandidate(o.ref, o.boond.title) for o in known if not o.is_prospect]
     to_register = await asyncio.to_thread(partial(undeclared, in_progress=True), store, aws)
     signals = group(scoped, to_register, ace, leads, customer)
+    for company, prospect in [(p.boond.company, p) for p in prospects if p.boond.company]:
+        signals.setdefault(company, Signals()).prospects.append(prospect)
     await companies.add(c for c, s in signals.items() if not s.accounts_only)
     lost = await companies.add_readable(c for c, s in signals.items() if s.accounts_only)
     account_unmapped += sum(len(signals.pop(company).accounts) for company in lost)

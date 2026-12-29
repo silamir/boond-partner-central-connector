@@ -47,9 +47,11 @@ from boond_partner_central.confirmation import Relay, sync_confirmations
 from boond_partner_central.invitations import notify_invitations
 from boond_partner_central.lead_boond import write_validated_leads
 from boond_partner_central.mappings import MappingStore, boond
-from boond_partner_central.partner_central import Catalog
+from boond_partner_central.partner_central import Catalog, selling_client
 from boond_partner_central.partner_central_reader import PartnerCentralReader
 from boond_partner_central.pipeline_write import request_pipeline_writes
+from boond_partner_central.prospect_sync import ProspectDesk, ProspectWriter
+from boond_partner_central.prospect_tracking import follow_prospects
 from boond_partner_central.review import sync_decisions
 from boond_partner_central.review_queue import BoondReviewQueue
 from boond_partner_central.settings import Settings
@@ -148,7 +150,7 @@ async def run(request: Request) -> tuple[Conversation, dict[str, dict[str, Any]]
                 queue,
                 assistant,
                 validator_ref,
-                after_write=report_in_boond(queue, reader, catalog, validator_ref),
+                after_write=report_in_boond(queue, reader, catalog, validator_ref, store),
                 follow_up=follow_ups(reader, catalog),
             )
             steps["confirmations"] = counts(
@@ -167,6 +169,11 @@ async def run(request: Request) -> tuple[Conversation, dict[str, dict[str, Any]]
             steps["invitations"] = counts(
                 await notify_invitations(sources, queue, settings, validator_ref)
             )
+            if request.mode is Mode.SYNC and settings.prospect_states:
+                writer = ProspectWriter(selling_client(access, aws), catalog)
+                desk = ProspectDesk(sources, queue, writer)
+                synced, tracked = await follow_prospects(desk, settings)
+                steps["prospects"], steps["enrichment"] = counts(synced), counts(tracked)
         proposals = Proposals(
             store,
             dry_run=request.dry_run,

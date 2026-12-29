@@ -11,8 +11,8 @@ proposed again if the opportunity changes.
 import asyncio
 import json
 import re
-from collections.abc import Iterable
-from dataclasses import dataclass
+from collections.abc import Collection, Iterable
+from dataclasses import dataclass, replace
 from typing import Any, Final
 
 from mcp.types import CallToolResult
@@ -48,6 +48,8 @@ class Candidate:
     in_progress: State | None = None
     """State of a declaration validated but not written yet (``undeclared`` with
     ``in_progress``): ``validated`` or ``confirming``."""
+    lead: Ref | None = None
+    """Partner Central prospect that this opportunity follows."""
 
 
 def _text(result: CallToolResult) -> str:
@@ -87,15 +89,21 @@ async def aws_tool_ids(client: ToolCaller, tool: str = AWS_TOOL) -> list[str]:
     return ids
 
 
-async def aws_opportunities(client: ToolCaller, tool: str = AWS_TOOL) -> list[Candidate]:
-    """All the Boond opportunities that carry the ``tool`` tool, across all pages."""
+async def aws_opportunities(
+    client: ToolCaller, tool: str = AWS_TOOL, states: Collection[int] = ()
+) -> list[Candidate]:
+    """All the Boond opportunities that carry the ``tool`` tool, across all pages.
+
+    ``states`` keeps only those in one of these Boond states.
+    """
+    only = {"opportunityStates": sorted(states)} if states else {}
     tools = await aws_tool_ids(client, tool)
     found: dict[str, Candidate] = {}
     for page in range(1, MAX_PAGES + 1):
         text = await _call(
             client,
             "boond_opportunities_search",
-            {"tools": tools, "page": page, "pageSize": PAGE_SIZE},
+            {"tools": tools, **only, "page": page, "pageSize": PAGE_SIZE},
         )
         records = _RECORD.findall(text)
         for ident, rest in records:
@@ -126,25 +134,34 @@ def undeclared(
     """
     kept = []
     for candidate in candidates:
-        if store.links_of(candidate.opportunity):
+        links = [link.partner_central for link in store.links_of(candidate.opportunity)]
+        if any(ref.kind == "opportunity" for ref in links):
             continue
+        lead = next((ref for ref in links if ref.kind == "lead"), None)
+        candidate = replace(candidate, lead=lead)
         proposal = store.get(Subject(candidate.opportunity, Action.OPPORTUNITY_TO_ACE))
         if proposal is None:
             kept.append(candidate)
         elif proposal.state not in _ALREADY_HANDLED:
-            kept.append(
-                Candidate(candidate.opportunity, candidate.title, pending_version=proposal.version)
-            )
+            kept.append(replace(candidate, pending_version=proposal.version))
         elif in_progress and proposal.state in _IN_PROGRESS:
-            kept.append(
-                Candidate(candidate.opportunity, candidate.title, in_progress=proposal.state)
-            )
+            kept.append(replace(candidate, in_progress=proposal.state))
     return kept
 
 
 async def ace_candidates(
-    client: ToolCaller, store: MappingStore, tool: str = AWS_TOOL
+    client: ToolCaller,
+    store: MappingStore,
+    tool: str = AWS_TOOL,
+    prospect_states: Collection[int] = (),
 ) -> list[Candidate]:
-    """Boond opportunities of the ``tool`` tool with no ACE link and no decided declaration."""
+    """Boond opportunities of the ``tool`` tool with no ACE link and no decided declaration.
+
+    Those in ``prospect_states`` are prospects, not ACE opportunities yet: left out.
+    """
     found = await aws_opportunities(client, tool)
+    if prospect_states:
+        early = await aws_opportunities(client, tool, prospect_states)
+        leads = {candidate.opportunity for candidate in early}
+        found = [candidate for candidate in found if candidate.opportunity not in leads]
     return await asyncio.to_thread(undeclared, store, found)

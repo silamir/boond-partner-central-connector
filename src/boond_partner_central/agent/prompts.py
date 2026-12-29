@@ -56,15 +56,27 @@ pc#lead#…, pc#account#….
 """
 
 
+_PROSPECTS = """
+Pistes :
+- Une opportunité Boond encore à l'état de piste devient un prospect Partner Central, pas \
+une opportunité ACE. L'agent s'en charge par des règles fixes, sans toi : ne propose ni \
+déclaration ni rapprochement ACE pour elle. ace_candidates ne la donne qu'une fois \
+qualifiée, avec le prospect auquel elle fait suite.
+- Un lead Partner Central déjà lié à une opportunité Boond (mappings_of) vient de cette \
+piste, ou lui correspond : ne propose pas de le reprendre dans Boond.
+"""
+
+
 def system_prompt(settings: Settings) -> str:
     """System prompt, with the names of the agent and the partner, and its Boond AWS tool.
 
     It depends only on the settings: it stays identical from one run to the next
     and is cached.
     """
-    return _SYSTEM.format(
+    prompt = _SYSTEM.format(
         agent=settings.texts.agent, partner=settings.partner, aws_tool=settings.aws_tool
     )
+    return prompt + _PROSPECTS if settings.prospect_states else prompt
 
 
 class Mode(StrEnum):

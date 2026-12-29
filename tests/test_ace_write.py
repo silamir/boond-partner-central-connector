@@ -306,6 +306,20 @@ def test_the_ace_opportunity_is_reported_on_the_boond_opportunity(
     assert how in text and f"Statut de revue AWS : {review}." in text
 
 
+def test_the_ace_report_names_the_prospect_it_follows(
+    store: MappingStore, boond_api: FakeBoond
+) -> None:
+    lead = Subject(OPPORTUNITY, Action.OPPORTUNITY_TO_LEAD)
+    store.propose(lead, "v1")
+    store.validate(lead, "v1", "policy:test")
+    store.mark_written(lead, "v1", partner_central("lead", "eng-1"))
+    reader: Any = FakeAceReader(in_ace("AO7"))
+    report = report_in_boond(BoondReviewQueue(boond_api), reader, "Sandbox", None, store)
+    run(report(validated(store), ACE))
+    (action,) = boond_api.actions.values()
+    assert "suite au prospect Partner Central eng-1" in action["arguments"]["text"]
+
+
 def test_only_ace_writes_are_reported(store: MappingStore, boond_api: FakeBoond) -> None:
     company = boond("company", 7540)
     proposal = validated(store, Subject(company, Action.ACCOUNT_MAPPING), target=ACE)

@@ -26,7 +26,7 @@ from typing import Any, Final, Protocol
 
 from mcp.types import CallToolResult
 
-from boond_partner_central.mappings import Ref, Subject, System, boond
+from boond_partner_central.mappings import Action, Ref, Subject, System, boond
 from boond_partner_central.texts import DEFAULT_TEXTS, Texts
 
 TOOL_PREFIX: Final = "boond___"
@@ -94,6 +94,7 @@ def note_text(
     the text is what says which proposal it is.
     """
     title = texts.title(subject.action, matched=target is not None)
+    link_only = subject.action is Action.OPPORTUNITY_TO_LEAD
     lines = [
         texts.fill(texts.proposal_heading, title=title),
         texts.fill(texts.proposal_from),
@@ -102,7 +103,7 @@ def note_text(
         "",
         *summary.strip().splitlines(),
         "",
-        texts.fill(texts.decide),
+        texts.fill(texts.prospect_decide if link_only else texts.decide),
     ]
     return _html(lines)
 
