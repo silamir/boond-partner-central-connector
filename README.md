@@ -116,7 +116,7 @@ again in a new note.
 | `invitations` | AWS invitations waiting for an answer, noted once in Boond |
 | `customer_accounts`, `enrichment_tracking`, `enrichment_snapshots` | Partner Central customer accounts, their AWS enrichment noted in Boond over time, and what was last noted (in the table) |
 | `account_batches`, `account_push` | Boond companies sent to Partner Central as customer accounts, by batch: the candidates and the first validation, then the second validation and the write |
-| `account_sync` | Customer accounts created and updated with no human validation, when the partner turned it on: the plan (read only), then the writes |
+| `account_plan`, `account_issues`, `account_sync` | Customer accounts created and updated with no human validation, when the partner turned it on: the plan (read only), the accounts to check, then the writes |
 | `mappings` | DynamoDB table of links and proposals |
 | `review`, `review_queue`, `confirmation` | First validation (Boond flags) and second validation (Partner Central approval relayed through Boond) |
 | `journal` | JSON run log, without client data |

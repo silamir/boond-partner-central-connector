@@ -18,6 +18,7 @@ import re
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Final
 
+from boond_partner_central.account_issues import ISSUE_LABELS, IssueKind
 from boond_partner_central.account_map import (
     CHANGES_DAYS,
     STATUS_LABELS,
@@ -27,7 +28,6 @@ from boond_partner_central.account_map import (
     Status,
     StatusChange,
 )
-from boond_partner_central.account_sync import ISSUE_LABELS, IssueKind
 
 if TYPE_CHECKING:
     from types_boto3_s3 import S3Client

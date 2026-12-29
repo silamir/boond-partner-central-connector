@@ -12,8 +12,10 @@ from botocore.exceptions import ClientError
 from partner import DEMO_SETTINGS, SETTINGS
 
 from boond_partner_central import account_sync
+from boond_partner_central.account_issues import IssueKind
+from boond_partner_central.account_plan import AccountPlan, plan_accounts, seen_values
 from boond_partner_central.account_push import CustomerAccountWriter
-from boond_partner_central.account_sync import AccountPlan, AccountSync, IssueKind
+from boond_partner_central.account_sync import AccountDesk, AccountSync
 from boond_partner_central.mappings import (
     Action,
     MappingStore,
@@ -98,12 +100,8 @@ def sync(api: FakeBoond, pc: PartnerCentral, table: "Table", **options: Any) -> 
     queue = BoondReviewQueue(api)
     return asyncio.run(
         account_sync.sync_accounts(
-            MappingStore(table),
-            queue,
-            pc,  # type: ignore[arg-type]
-            writer,
+            AccountDesk(MappingStore(table), queue, pc, writer, validator),  # type: ignore[arg-type]
             settings,
-            validator,
             **options,
         )
     )
@@ -111,7 +109,7 @@ def sync(api: FakeBoond, pc: PartnerCentral, table: "Table", **options: Any) -> 
 
 def plan(api: FakeBoond, pc: PartnerCentral, table: "Table") -> AccountPlan:
     return asyncio.run(
-        account_sync.plan_accounts(MappingStore(table), api, pc, AUTO)  # type: ignore[arg-type]
+        plan_accounts(MappingStore(table), api, pc, AUTO)  # type: ignore[arg-type]
     )
 
 
@@ -427,4 +425,4 @@ def test_seen_values_follow_every_page() -> None:
             return page if start else {**page, "LastEvaluatedKey": {"pk": "a"}}
 
     store = MappingStore(Paged())  # type: ignore[arg-type]
-    assert [ref.id for ref in account_sync.seen_values(store)] == ["a", "b"]
+    assert [ref.id for ref in seen_values(store)] == ["a", "b"]

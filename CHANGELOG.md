@@ -23,12 +23,12 @@ Les sections suivantes sont utilisées :
   changements de nom, de site web et de pays faits dans Boond, sans validation
   humaine, avec un compte rendu dans Boond. Désactivé par défaut. Les doublons
   probables sont retenus et rien n'est supprimé.
-- `plan_accounts` : ce que ce mappage ferait, sans rien écrire.
+- `account_plan.plan_accounts` : ce que ce mappage ferait, sans rien écrire.
 - Carte des comptes : liste des comptes clients à vérifier (doublons, inconnus
   d'AWS, valeurs différentes, hors périmètre, refusés), avec l'action attendue.
-- `note_enrichment` accepte le co-sell de chaque société
-  (`account_map.cosell_by_company`) : la note devient le résumé de ce qu'AWS sait
-  du client, avec ses opportunités, ses prospects et la prochaine étape.
+- `summarize_customers` : la note d'enrichissement devient le résumé de ce qu'AWS
+  sait du client, avec ses opportunités, ses prospects et la prochaine étape
+  (`account_map.cosell_by_company`).
 
 ### Modifié
 

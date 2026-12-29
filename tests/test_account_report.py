@@ -9,6 +9,7 @@ import boto3
 from markdown_it import MarkdownIt
 from moto import mock_aws
 
+from boond_partner_central.account_issues import AccountIssue, IssueKind
 from boond_partner_central.account_map import Account, AccountMap, EnrichmentUpdate, Status
 from boond_partner_central.account_report import (
     CONTENT_TYPE,
@@ -18,7 +19,6 @@ from boond_partner_central.account_report import (
     publish,
     render,
 )
-from boond_partner_central.account_sync import AccountIssue, IssueKind
 from boond_partner_central.mappings import boond, partner_central
 
 if TYPE_CHECKING:

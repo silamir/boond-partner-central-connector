@@ -14,6 +14,7 @@ from lead_fakes import FakeLeadReader, engagement, prospecting
 from partner import DEMO_SETTINGS, SETTINGS
 
 from boond_partner_central import enrichment_tracking
+from boond_partner_central.account_sources import Sources
 from boond_partner_central.enrichment_snapshots import (
     EnrichmentSnapshots,
     Reading,
@@ -25,6 +26,7 @@ from boond_partner_central.enrichment_tracking import (
     EnrichmentNotes,
     note_enrichment,
     recent_changes,
+    summarize_customers,
 )
 from boond_partner_central.mappings import (
     Action,
@@ -86,8 +88,11 @@ def run(
     store = MappingStore(table)
     queue = BoondReviewQueue(api)
     limited = replace(settings, enrichment_notes_per_run=max_notes)
+    if cosell is not None:
+        sources = Sources(api, reader, store)  # type: ignore[arg-type]
+        return asyncio.run(summarize_customers(sources, queue, limited, validator, cosell))
     return asyncio.run(
-        note_enrichment(store, queue, reader, limited, validator, cosell)  # type: ignore[arg-type]
+        note_enrichment(store, queue, reader, limited, validator)  # type: ignore[arg-type]
     )
 
 

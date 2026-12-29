@@ -12,6 +12,7 @@ from lead_fakes import FakeLeadReader, engagement
 from partner import DEMO_SETTINGS, SETTINGS
 
 from boond_partner_central import account_sources
+from boond_partner_central.account_issues import IssueKind
 from boond_partner_central.account_map import (
     AccountMap,
     Signals,
@@ -27,7 +28,6 @@ from boond_partner_central.account_sources import (
     open_opportunities,
     parse_row,
 )
-from boond_partner_central.account_sync import IssueKind
 from boond_partner_central.boond_records import BoondReadError
 from boond_partner_central.enrichment_snapshots import EnrichmentSnapshots, Reading
 from boond_partner_central.mappings import (

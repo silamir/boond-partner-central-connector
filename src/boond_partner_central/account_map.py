@@ -42,6 +42,8 @@ from enum import StrEnum
 from functools import partial
 from typing import Any, Final
 
+from boond_partner_central.account_issues import AccountIssue
+from boond_partner_central.account_plan import plan_accounts
 from boond_partner_central.account_sources import (
     AccountSignal,
     AceSignal,
@@ -55,7 +57,6 @@ from boond_partner_central.account_sources import (
     lead_signals,
     open_opportunities,
 )
-from boond_partner_central.account_sync import AccountIssue, plan_accounts
 from boond_partner_central.ace_candidates import Candidate as AceCandidate
 from boond_partner_central.ace_candidates import undeclared
 from boond_partner_central.boond_records import flag_id
@@ -203,7 +204,7 @@ class AccountMap:
     status_changes: tuple[StatusChange, ...] = ()
     """Status changes of the last ``CHANGES_DAYS`` days, most recent first."""
     issues: tuple[AccountIssue, ...] = ()
-    """Customer accounts to check (``boond_partner_central.account_sync``), listed in the
+    """Customer accounts to check (``boond_partner_central.account_issues``), listed in the
     report. ``as_dict`` only counts them."""
     to_declare: tuple[BoondOpportunity, ...] = ()
     """Open AWS opportunities with no ACE link and no proposal in progress. Not in

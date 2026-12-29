@@ -43,7 +43,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from mcp.shared.exceptions import MCPError
 
 from boond_partner_central import journal
-from boond_partner_central.account_sources import flagged_companies
+from boond_partner_central.account_sources import Sources, flagged_companies
 from boond_partner_central.boond_records import BoondReadError, flag_id
 from boond_partner_central.customer_accounts import CustomerAccount, EnrichmentStatus, score_label
 from boond_partner_central.enrichment_snapshots import (
@@ -341,14 +341,38 @@ async def note_enrichment(
     reader: PartnerCentralReader,
     settings: Settings,
     validator: Ref | None,
-    cosell: Mapping[Ref, Cosell] | None = None,
 ) -> EnrichmentNotes:
     """Note in Boond the AWS enrichment of the customer accounts and leads, and its changes.
 
-    ``cosell`` (``account_map.cosell_by_company``) makes the note of an account the summary of
-    what AWS knows about the customer: opportunities, leads and next step included.
     At most ``Settings.enrichment_notes_per_run`` notes; the next run posts the others.
     """
+    sources = Sources(queue.client, reader, store)
+    return await _notes(sources, queue, settings, validator, None)
+
+
+async def summarize_customers(
+    sources: Sources,
+    queue: BoondReviewQueue,
+    settings: Settings,
+    validator: Ref | None,
+    cosell: Mapping[Ref, Cosell],
+) -> EnrichmentNotes:
+    """``note_enrichment``, with the note of an account made the summary of its customer.
+
+    ``cosell`` (``account_map.cosell_by_company``) adds the opportunities, the leads and the
+    next step to what AWS knows.
+    """
+    return await _notes(sources, queue, settings, validator, cosell)
+
+
+async def _notes(
+    sources: Sources,
+    queue: BoondReviewQueue,
+    settings: Settings,
+    validator: Ref | None,
+    cosell: Mapping[Ref, Cosell] | None,
+) -> EnrichmentNotes:
+    store, reader = sources.store, sources.partner_central
     snapshots = EnrichmentSnapshots(store.table)
     most = settings.enrichment_notes_per_run
     tracker = _Tracker(snapshots, store, queue, validator, most, cosell)

@@ -131,10 +131,10 @@ def test_automatic_writes_are_off_by_default_and_for_customer_accounts_only() ->
     assert Settings(partner="Exemple", boond_states={}).push_automatic is False
     # The update of an account exists only for the automatic mapping.
     assert modules_using("push_automatic") == {"account_sync.py", "account_map.py"}
-    tree = ast.parse((SOURCE / "account_sync.py").read_text(encoding="utf-8"))
     actions = {
         node.attr
-        for node in ast.walk(tree)
+        for module in ("account_plan.py", "account_sync.py")
+        for node in ast.walk(ast.parse((SOURCE / module).read_text(encoding="utf-8")))
         if isinstance(node, ast.Attribute)
         and isinstance(node.value, ast.Name)
         and node.value.id == "Action"
