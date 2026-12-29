@@ -107,9 +107,8 @@ class Signals:
     @property
     def accounts_only(self) -> bool:
         """Only customer accounts: the company comes into scope through AWS alone."""
-        return not (
-            self.ace or self.to_register or self.prospects or self.leads or self.opportunities
-        )
+        followed = (self.ace, self.to_register, self.prospects, self.leads, self.opportunities)
+        return not any(followed)
 
     def __bool__(self) -> bool:
         return not self.accounts_only or bool(self.promising)
@@ -423,9 +422,8 @@ async def build_account_map(sources: Sources, *, settings: Settings, today: date
     aws = [AceCandidate(o.ref, o.boond.title) for o in known if not o.is_prospect]
     to_register = await asyncio.to_thread(partial(undeclared, in_progress=True), store, aws)
     signals = group(scoped, to_register, ace, leads, customer)
-    for prospect in prospects:
-        if prospect.boond.company is not None:
-            signals.setdefault(prospect.boond.company, Signals()).prospects.append(prospect)
+    for company, prospect in [(p.boond.company, p) for p in prospects if p.boond.company]:
+        signals.setdefault(company, Signals()).prospects.append(prospect)
     await companies.add(c for c, s in signals.items() if not s.accounts_only)
     lost = await companies.add_readable(c for c, s in signals.items() if s.accounts_only)
     account_unmapped += sum(len(signals.pop(company).accounts) for company in lost)

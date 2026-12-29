@@ -154,15 +154,13 @@ class _Run:
 
     async def settle(self) -> None:
         """Record the uncertain matches that the salesperson validated."""
-        for proposal in await asyncio.to_thread(_validated_matches, self.store):
-            if proposal.target is None or not await self._written(
-                proposal.source, proposal.version, proposal.target
-            ):
+        for proposal, lead in await asyncio.to_thread(_validated_matches, self.store):
+            if not await self._written(proposal.source, proposal.version, lead):
                 continue
             self.done.confirmed.append(proposal.source.key)
             texts = self.desk.queue.texts
             lines = [
-                texts.fill(texts.prospect_heading, lead=proposal.target.id),
+                texts.fill(texts.prospect_heading, lead=lead.id),
                 texts.fill(texts.prospect_confirmed, opportunity=proposal.source.id),
             ]
             await self._note(proposal.source, lines)
@@ -272,9 +270,9 @@ class _Run:
         self.done.waiting = len(plan.create) - tried + stopped + plan.postponed
 
 
-def _validated_matches(store: MappingStore) -> list[Proposal]:
+def _validated_matches(store: MappingStore) -> list[tuple[Proposal, Ref]]:
     return [
-        proposal
+        (proposal, proposal.target)
         for proposal in store.in_state(State.VALIDATED)
         if proposal.action is Action.OPPORTUNITY_TO_LEAD and proposal.target is not None
     ]

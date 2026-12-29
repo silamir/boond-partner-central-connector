@@ -2,12 +2,14 @@
 
 import asyncio
 import html
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
 import pytest
 from boond_fakes import FakeBoond
+from botocore.exceptions import ClientError
 from lead_fakes import engagement, prospecting
 from partner import SETTINGS
 from prospect_fakes import ProspectApi
@@ -15,6 +17,8 @@ from prospect_fakes import ProspectApi
 from boond_partner_central.account_map import AccountMap, build_account_map
 from boond_partner_central.account_sources import Sources
 from boond_partner_central.ace_candidates import ace_candidates
+from boond_partner_central.ace_draft import BoondFacts, Contact, Customer
+from boond_partner_central.enrichment_snapshots import EnrichmentSnapshots
 from boond_partner_central.leads import unhandled_leads
 from boond_partner_central.mappings import (
     Action,
@@ -25,8 +29,9 @@ from boond_partner_central.mappings import (
     boond,
     partner_central,
 )
-from boond_partner_central.prospect_draft import boond_source
+from boond_partner_central.prospect_draft import ProspectPayload, boond_source, prospect_problems
 from boond_partner_central.prospect_leads import aws_leads, open_in_scope
+from boond_partner_central.prospect_notes import Kind, post_once
 from boond_partner_central.prospect_sync import (
     ProspectDesk,
     ProspectSync,
@@ -468,3 +473,157 @@ def test_a_lead_deleted_from_boond_is_left_alone(world: World) -> None:
 @pytest.mark.parametrize(("source", "found"), [("AO12", True), ("AO", False), ("12", False)])
 def test_a_prospect_from_boond_is_recognised(source: str, found: bool) -> None:
     assert (boond_source(source) == boond("opportunity", 12)) is found
+
+
+def test_a_failure_of_partner_central_stops_the_creations(world: World) -> None:
+    world.lead(3000)
+    world.lead(3001, "Harfang Assurances", "harfang.example")
+    world.api.error = "ServiceQuotaExceededException"
+    done = world.sync()
+    assert (done.stopped, done.waiting) == ("ServiceQuotaExceededException", 2)
+    assert world.notes == []
+
+
+def test_a_question_is_withdrawn_once_the_prospect_is_found(table: "Table") -> None:
+    world = uncertain(table)
+    world.sync()
+    proposal = world.store.get(SUBJECT)
+    assert proposal is not None and proposal.review is not None
+    contact = world.api.leads["eng-known"]["Contexts"][0]["Payload"]["Lead"]["Interactions"][-1]
+    contact["Contact"] = person("lina.fictive@gypaete-logistique.example")
+    assert len(world.sync().linked) == 1
+    assert world.boond.flags_on(proposal.review) == set()
+
+
+def test_what_boond_refuses_to_show_is_counted(table: "Table") -> None:
+    asked = uncertain(table)
+    asked.boond.errors["boond_actions_create"] = "panne"
+    assert asked.sync().unreported == 1  # the question
+    asked.lead(3001, "Harfang Assurances", "harfang.example")
+    done = asked.sync()
+    assert (len(done.created), done.unreported) == (1, 2)  # the note of the creation too
+
+
+def test_an_unreadable_opportunity_waits(world: World) -> None:
+    world.lead()
+    world.boond.errors["boond_opportunities_information"] = "503"
+    assert world.sync().unreadable == 1
+
+
+def race(world: World, method: str, lead: str) -> Callable[..., Any]:
+    """``method`` of the store, called just after another run has written the link."""
+    real = getattr(world.store, method)
+
+    def late(subject: Subject, version: str, *rest: Any) -> Any:
+        real_written, real_validate = MappingStore.mark_written, MappingStore.validate
+        if method == "validate":
+            real_validate(world.store, subject, version, "policy:other-run")
+        real_written(world.store, subject, version, partner_central("lead", lead))
+        return real(subject, version, *rest)
+
+    return late
+
+
+@pytest.mark.parametrize("method", ["validate", "mark_written"])
+@pytest.mark.parametrize("known_lead", [True, False])
+def test_two_runs_at_once_report_a_prospect_once(
+    table: "Table", monkeypatch: pytest.MonkeyPatch, method: str, known_lead: bool
+) -> None:
+    world = World(table, *([known()] if known_lead else []))
+    world.lead()
+    monkeypatch.setattr(world.store, method, race(world, method, "eng-known"))
+    done = world.sync()
+    assert (done.linked, done.created, world.notes) == ([], [], [])
+
+
+def test_a_validated_match_already_written_is_not_reported_again(
+    table: "Table", monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = uncertain(table)
+    world.sync()
+    proposal = world.store.get(SUBJECT)
+    assert proposal is not None and proposal.review is not None
+    world.boond.decide(proposal.review, "ACE validé")
+    monkeypatch.setattr(world.store, "mark_written", race(world, "mark_written", "eng-known"))
+    assert world.sync().confirmed == [] and len(world.notes) == 1
+
+
+def test_a_table_failure_is_not_hidden(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    world.lead(function="")
+    broken = ClientError({"Error": {"Code": "ThrottlingException"}}, "PutItem")
+
+    class Broken:
+        def put_item(self, **_: Any) -> None:
+            raise broken
+
+    monkeypatch.setattr(world.store, "_table", Broken())
+    with pytest.raises(ClientError):
+        asyncio.run(post_once(world.store, world.queue, OPPORTUNITY, Kind.LOST, ["texte"]))
+
+
+def test_a_once_only_note_refused_by_boond_is_posted_later(world: World) -> None:
+    world.lead(function="")
+    world.boond.errors["boond_actions_create"] = "panne"
+    world.sync()
+    world.boond.errors.clear()
+    world.sync()
+    assert len(world.notes) == 1
+
+
+def test_another_run_noting_the_enrichment_first_is_enough(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world.lead()
+    world.sync()
+    world.api.answer("eng-new1", RICH)
+    monkeypatch.setattr(EnrichmentSnapshots, "claim", lambda *_: False)
+    assert world.track().unchanged == 1
+
+
+def test_an_opportunity_without_company_gets_no_enrichment_note(world: World) -> None:
+    world.lead()
+    world.sync()
+    world.api.answer("eng-new1", RICH)
+    world.boond.opportunities["3000"]["company"] = None
+    assert world.track().noted == [] and len(world.notes) == 1
+    assert world.account_map().accounts == ()
+
+
+def test_a_lead_without_prospect_is_on_the_map(world: World) -> None:
+    world.lead(function="")
+    (account,) = world.account_map().accounts
+    assert "sans prospect AWS" in account.next_action and account.leads == ()
+
+
+COMPANY = Customer("Gypaète Logistique", "", "", "", "")
+COMPLETE = BoondFacts(
+    opportunity=OPPORTUNITY,
+    title="Entrepôt de données",
+    description="",
+    closing_date="",
+    customer=COMPANY,
+    contact=Contact("Lina", "Fictive", "lina@gypaete-logistique.example", "DSI"),
+)
+
+
+@pytest.mark.parametrize(
+    ("changes", "problem"),
+    [
+        ({}, None),
+        ({"customer": None}, "société, avec son nom"),
+        (
+            {"customer": replace(COMPANY, name="G" * 121)},
+            "nom de la société de 120 caractères au plus",
+        ),
+        ({"title": ""}, "titre de l'opportunité"),
+        ({"contact": None}, "contact de l'opportunité"),
+        (
+            {"contact": Contact("L" * 81, "Fictive", "l@gypaete.example", "DSI")},
+            "nom et prénom du contact de 80 caractères au plus",
+        ),
+    ],
+)
+def test_what_is_missing_is_said(changes: dict[str, Any], problem: str | None) -> None:
+    facts = replace(COMPLETE, **changes)
+    assert prospect_problems(facts) == ([] if problem is None else [problem])
+    assert (ProspectPayload.of(facts) is None) is (problem is not None)

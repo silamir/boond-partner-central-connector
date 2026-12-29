@@ -294,3 +294,30 @@ def test_get_customer_account(clients: tuple[PartnerCentralReader, Stubber, Stub
         {"Catalog": SANDBOX, "Identifier": "cust-acc-1"},
     )
     assert reader.get_customer_account("cust-acc-1")["Account"] == {"CompanyName": "Fictive SAS"}
+
+
+@pytest.mark.parametrize(
+    ("engagements", "expected"),
+    [
+        ([], ("PENDING", "")),
+        ([("eng-other000000001", "FAILED", {})], ("PENDING", "")),
+        ([("eng-lead0000000001", "COMPLETED", {})], ("COMPLETED", "")),
+        ([("eng-lead0000000001", "FAILED", {"Message": "inconnue"})], ("FAILED", "inconnue")),
+    ],
+)
+def test_the_status_of_an_enrichment_is_the_one_of_the_lead(
+    clients: tuple[PartnerCentralReader, Stubber, Stubber],
+    monkeypatch: pytest.MonkeyPatch,
+    engagements: list[tuple[str, str, dict[str, str]]],
+    expected: tuple[str, str],
+) -> None:
+    reader = clients[0]
+    found = [{"EngagementIdentifier": e, "Status": s} | more for e, s, more in engagements]
+
+    class Selling:
+        def get_prospecting_from_engagement_task(self, **request: Any) -> dict[str, Any]:
+            assert request == {"Catalog": SANDBOX, "TaskIdentifier": "task-1"}
+            return {"Engagements": found}
+
+    monkeypatch.setattr(reader, "_selling", Selling())
+    assert reader.get_prospecting_status("task-1", "eng-lead0000000001") == expected

@@ -21,6 +21,8 @@ filtering on it follows a run from end to end. The events:
     the runs where the invitations could not be read;
 - ``account_push.failed``: a run where the companies to send to Partner Central could not be
     proposed, confirmed or written (the proposals themselves log ``proposal.*``);
+- ``prospects.failed``: a run where the Boond leads could not all be linked or created as
+    prospects, with the step and the error code;
 - ``digest.sent``, ``digest.skipped``, ``digest.failed``: the email of the Monday digest
     (SES ID and number of recipients, never the addresses or the text);
 - ``desktop.listed``, ``desktop.decided``, ``desktop.rejected``, ``desktop.failed``: the
@@ -30,9 +32,9 @@ filtering on it follows a run from end to end. The events:
     in charge.
 
 ``run.failed``, ``proposal.error``, ``digest.failed``, ``account_map.failed``,
-``enrichment.failed``, ``invitation.failed``, ``account_push.failed``, ``desktop.failed`` and
-``reminder.failed`` are at ``ERROR`` level: a CloudWatch alarm counts them (in the agent
-runtime stack of the deployment).
+``enrichment.failed``, ``invitation.failed``, ``account_push.failed``, ``prospects.failed``,
+``desktop.failed`` and ``reminder.failed`` are at ``ERROR`` level: a CloudWatch alarm counts them
+(in the agent runtime stack of the deployment).
 """
 
 import json
@@ -53,6 +55,7 @@ ERROR_EVENTS: Final = frozenset(
         "enrichment.failed",
         "invitation.failed",
         "account_push.failed",
+        "prospects.failed",
         "desktop.failed",
         "reminder.failed",
     }
