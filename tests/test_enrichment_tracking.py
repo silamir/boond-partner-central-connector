@@ -14,6 +14,7 @@ from lead_fakes import FakeLeadReader, engagement, prospecting
 from partner import DEMO_SETTINGS, SETTINGS
 
 from boond_partner_central import enrichment_tracking
+from boond_partner_central.account_sources import Sources
 from boond_partner_central.enrichment_snapshots import (
     EnrichmentSnapshots,
     Reading,
@@ -21,9 +22,11 @@ from boond_partner_central.enrichment_snapshots import (
     fingerprint,
 )
 from boond_partner_central.enrichment_tracking import (
+    Cosell,
     EnrichmentNotes,
     note_enrichment,
     recent_changes,
+    summarize_customers,
 )
 from boond_partner_central.mappings import (
     Action,
@@ -80,10 +83,14 @@ def run(
     settings: Settings = SETTINGS,
     validator: Ref | None = VALIDATOR,
     max_notes: int = 100,
+    cosell: dict[Ref, Cosell] | None = None,
 ) -> EnrichmentNotes:
     store = MappingStore(table)
     queue = BoondReviewQueue(api)
     limited = replace(settings, enrichment_notes_per_run=max_notes)
+    if cosell is not None:
+        sources = Sources(api, reader, store)  # type: ignore[arg-type]
+        return asyncio.run(summarize_customers(sources, queue, limited, validator, cosell))
     return asyncio.run(
         note_enrichment(store, queue, reader, limited, validator)  # type: ignore[arg-type]
     )
@@ -162,8 +169,45 @@ def test_accounts_still_matched_or_without_boond_company_wait(table: "Table") ->
 
     done = run(api, reader, table)
 
-    assert (done.pending, done.unlinked, done.first) == (1, 1, ["pc#account#cust-acc-3"])
-    assert "Statut AWS : client inconnu d'AWS" in notes(api)[0]
+    assert (done.pending, done.unlinked, done.unknown, done.first) == (1, 1, 1, [])
+    assert not api.actions  # the unknown customer is listed in the account map
+
+
+def test_the_summary_tells_the_cosell_and_changes_with_its_opportunities(table: "Table") -> None:
+    api = FakeBoond()
+    reader = Reader(customer_account(aws=enrichment(solution="HIGH")))
+    company = boond("company", 7540)
+    before = {company: Cosell(("O1 (Prospect)",), ("eng-1",), "Suivre l'opportunité ACE O1")}
+
+    assert run(api, reader, table, cosell=before).first == ["pc#account#cust-acc-1"]
+    lines = notes(api)[0].splitlines()
+    assert lines[0] == "Co-sell AWS · ce qu'AWS sait de ce client au 18/12/2026"
+    assert lines[2] == "Client : Altiplano Énergie"
+    assert "Opportunités AWS en cours : O1 (Prospect)" in lines
+    assert "Prospects AWS liés : eng-1" in lines
+    assert "Prochaine étape conseillée : Suivre l'opportunité ACE O1." in lines
+    # The next step and the leads alone change nothing: no second summary.
+    same = {company: Cosell(("O1 (Prospect)",), (), "Autre étape")}
+    assert run(api, reader, table, cosell=same).unchanged == 1
+
+    after = {company: Cosell(("O1 (Qualified)",))}
+    assert run(api, reader, table, cosell=after).changed == ["pc#account#cust-acc-1"]
+    lines = notes(api)[1].splitlines()
+    assert lines[0] == "Co-sell AWS · ce qu'AWS sait de ce client, mis à jour le 18/12/2026"
+    assert "Opportunités AWS en cours : O1 (Prospect) → O1 (Qualified)" in lines
+    # Without any opportunity left, and nothing else known, the summary is still posted.
+    assert run(api, reader, table, cosell={}).changed == ["pc#account#cust-acc-1"]
+
+
+def test_a_company_with_two_accounts_gets_one_summary(table: "Table") -> None:
+    api = FakeBoond()
+    unknown = customer_account("cust-acc-0", status="NO_MATCH_FOUND")
+    reader = Reader(unknown, customer_account("cust-acc-1"), customer_account("cust-acc-2"))
+
+    done = run(api, reader, table, cosell={})
+
+    assert (done.first, done.secondary) == (["pc#account#cust-acc-1"], 2)
+    assert run(api, reader, table, cosell={}).unchanged == 1
 
 
 def test_an_account_linked_in_the_table_is_noted_on_that_company(table: "Table") -> None:
@@ -200,7 +244,8 @@ def test_a_note_refused_by_boond_is_tried_again_by_the_next_run(
     monkeypatch.setattr(table, "delete_item", None, raising=False)
     api = FakeBoond()
     api.errors["boond_actions_create"] = "BoondManager API 500"
-    reader = Reader(customer_account(), customer_account("cust-acc-2", modified=LATER))
+    second = customer_account("cust-acc-2", partner_id="BOOND-CSOC7541", modified=LATER)
+    reader = Reader(customer_account(), second)
 
     failed = run(api, reader, table)
 

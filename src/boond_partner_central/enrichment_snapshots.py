@@ -33,6 +33,7 @@ LABELS: Final = {
     "readiness": "Maturité du lead",
     "category": "Catégorie de solution",
     "segment": "Segment",
+    "opportunities": "Opportunités AWS en cours",
 }
 """Tracked values, in the order of the change lines."""
 
@@ -47,11 +48,15 @@ def fingerprint(tracked: Mapping[str, Any]) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:32]
 
 
+def _shown(value: Any) -> str:
+    return ", ".join(map(str, value)) if isinstance(value, list) else str(value or "")
+
+
 def changes(previous: Mapping[str, Any], current: Mapping[str, Any]) -> list[str]:
     """What changed between two sets of tracked values, for the salesperson."""
     lines = []
     for key, label in LABELS.items():
-        before, after = str(previous.get(key) or ""), str(current.get(key) or "")
+        before, after = _shown(previous.get(key)), _shown(current.get(key))
         if before != after:
             lines.append(f"{label} : {before or '—'} → {after or '—'}")
     old, new = set(previous.get("programs") or []), set(current.get("programs") or [])

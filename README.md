@@ -37,6 +37,13 @@ Claude.
   Central agent cannot create customer accounts, so this second validation is
   given in Boond and the connector then calls `CreateCustomerAccount` itself:
   the only direct write to Partner Central, checked by the guardrail tests.
+- **Or keep customer accounts aligned with no validation**
+  (`Settings.push_automatic`, off by default). A partner that decides so gets the
+  missing accounts created and the changes of name, website and country in Boond
+  carried over at each run, with a report in Boond. Likely duplicates are held
+  back, values that already differ are listed rather than overwritten, and
+  nothing is deleted. This covers customer accounts only: leads and
+  opportunities always keep their two validations.
 - **Report AWS invitations**: an engagement invitation received and not yet
   accepted (opportunity, lead or account plan) is matched with a Boond company,
   and an opportunity when it can be, then noted once in Boond with its expiry
@@ -109,6 +116,7 @@ again in a new note.
 | `invitations` | AWS invitations waiting for an answer, noted once in Boond |
 | `customer_accounts`, `enrichment_tracking`, `enrichment_snapshots` | Partner Central customer accounts, their AWS enrichment noted in Boond over time, and what was last noted (in the table) |
 | `account_batches`, `account_push` | Boond companies sent to Partner Central as customer accounts, by batch: the candidates and the first validation, then the second validation and the write |
+| `account_plan`, `account_issues`, `account_sync` | Customer accounts created and updated with no human validation, when the partner turned it on: the plan (read only), the accounts to check, then the writes |
 | `mappings` | DynamoDB table of links and proposals |
 | `review`, `review_queue`, `confirmation` | First validation (Boond flags) and second validation (Partner Central approval relayed through Boond) |
 | `journal` | JSON run log, without client data |

@@ -159,6 +159,23 @@ class Texts:
     batch_changed: str = "- Société Boond {company} : modifiée dans Boond, non envoyée."
     batch_failed: str = "- Société Boond {company} : refusée par Partner Central ({code})."
 
+    # Automatic customer accounts (``account_sync``).
+    sync_heading: str = "Co-sell AWS · mappage des comptes clients · compte rendu"
+    sync_report: str = (
+        "L'agent {agent} a aligné les comptes clients de Partner Central (catalog {catalog}) "
+        "sur les clients Boond."
+    )
+    sync_counts: str = (
+        "Comptes créés : {created} · mis à jour : {updated} · refusés : {rejected} · restant à "
+        "créer : {waiting} · à vérifier : {issues}."
+    )
+    sync_updated: str = "- Société Boond {company} : {fields} mis à jour dans {account}"
+    sync_more: str = "- et {count} autres"
+    sync_footer: str = (
+        "Compte rendu sans décision à prendre. Les comptes à vérifier sont listés dans la "
+        "carte des comptes."
+    )
+
     # Leads (``lead_boond``).
     lead_plan: str = "À écrire dans Boond après validation :"
     lead_new_company: str = "- Société : créer « {company} »{where} ; aucune société Boond proche."
@@ -187,6 +204,15 @@ class Texts:
     # Notes with nothing to decide (``enrichment_tracking``, ``invitations``).
     enrichment_first: str = "Co-sell AWS · enrichissement AWS au {date}"
     enrichment_changed: str = "Co-sell AWS · évolution de l'enrichissement AWS au {date}"
+    summary_first: str = "Co-sell AWS · ce qu'AWS sait de ce client au {date}"
+    summary_changed: str = "Co-sell AWS · ce qu'AWS sait de ce client, mis à jour le {date}"
+    summary_known: str = "Client : {value}"
+    summary_opportunities: str = "Opportunités AWS en cours : {value}"
+    summary_leads: str = "Prospects AWS liés : {value}"
+    summary_scores: str = (
+        "Les scores (High, Medium, Low) sont l'estimation par AWS de l'intérêt du client."
+    )
+    summary_next: str = "Prochaine étape conseillée : {action}."
     enrichment_company: str = "Société Boond {company} · {title}."
     enrichment_account: str = "compte client Partner Central {account}"
     enrichment_lead: str = "lead Partner Central {lead}"

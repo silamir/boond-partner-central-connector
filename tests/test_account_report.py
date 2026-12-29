@@ -1,6 +1,7 @@
 """Markdown report of the account map."""
 
 import json
+from dataclasses import replace
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
@@ -8,6 +9,7 @@ import boto3
 from markdown_it import MarkdownIt
 from moto import mock_aws
 
+from boond_partner_central.account_issues import AccountIssue, IssueKind
 from boond_partner_central.account_map import Account, AccountMap, EnrichmentUpdate, Status
 from boond_partner_central.account_report import (
     CONTENT_TYPE,
@@ -17,7 +19,7 @@ from boond_partner_central.account_report import (
     publish,
     render,
 )
-from boond_partner_central.mappings import boond
+from boond_partner_central.mappings import boond, partner_central
 
 if TYPE_CHECKING:
     from types_boto3_s3 import S3Client
@@ -175,3 +177,32 @@ def test_publish_writes_the_dated_report_and_the_latest() -> None:
             stored: Any = s3.get_object(Bucket="reports", Key=key)
             assert stored["ContentType"] == CONTENT_TYPE
             assert stored["Body"].read() == b"# Carte"
+
+
+def test_the_accounts_to_check_are_listed_by_reason() -> None:
+    issues = (
+        AccountIssue(
+            IssueKind.AWS_UNKNOWN,
+            boond("company", 7540),
+            "Altiplano | Énergie",
+            "Compléter le site web dans Boond",
+            partner_central("account", "cust-acc-1"),
+        ),
+        AccountIssue(IssueKind.SAME_COMPANY, boond("company", 7541), "Brisach", "Fusionner"),
+        AccountIssue(
+            IssueKind.AWS_DUPLICATE,
+            None,
+            "Fjord",
+            "Fusionner dans Partner Central",
+            partner_central("account", "cust-acc-2"),
+        ),
+    )
+    markdown = render(replace(sample(), issues=issues))
+    assert "## Comptes clients à vérifier (3)" in markdown
+    assert "### Client inconnu d'AWS (1)" in markdown
+    rows = [row for table in tables(markdown) for row in table]
+    unknown = ["Altiplano | Énergie", "7540", "cust-acc-1", "Compléter le site web dans Boond"]
+    assert unknown in rows
+    assert ["Brisach", "7541", "—", "Fusionner"] in rows
+    assert ["Fjord", "—", "cust-acc-2", "Fusionner dans Partner Central"] in rows
+    assert "à vérifier" not in render(sample())

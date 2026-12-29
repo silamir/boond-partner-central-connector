@@ -10,6 +10,11 @@ Partner Central agent cannot create them. The second validation is then given on
 action that lists exactly the accounts to create, and the connector creates them itself, with
 ``CreateCustomerAccount`` only, in that module only.
 
+A partner may also decide, once and for customer accounts only, that no validation is asked for
+(``Settings.push_automatic``, off by default, ``boond_partner_central.account_sync``). That module
+records the decision under its own author and reaches Partner Central only through
+``CustomerAccountWriter``; it can neither touch a lead or an opportunity, nor delete an account.
+
 These tests check that each step is mandatory, that only these two gestures unlock a write,
 and that no other code can unlock it.
 """
@@ -86,12 +91,16 @@ def modules_using(attribute: str, *, outside: str | None = None) -> set[str]:
 @pytest.mark.parametrize(
     ("attribute", "only_in"),
     [
-        ("validate", {"review.py"}),  # first validation: decision read in Boond
+        # First validation: decision read in Boond, or the partner's for its customer accounts.
+        ("validate", {"review.py", "account_sync.py"}),
         ("request_write", {"confirmation.py"}),  # only write request to Partner Central
         ("await_confirmation", {"confirmation.py", "account_push.py"}),
         ("APPROVE", {"confirmation.py"}),  # only approval, after "ACE confirmé"
         # Partner Central: after "ACE confirmé"; Boond (leads): after "ACE validé".
-        ("mark_written", {"confirmation.py", "lead_boond.py", "account_push.py"}),
+        (
+            "mark_written",
+            {"confirmation.py", "lead_boond.py", "account_push.py", "account_sync.py"},
+        ),
     ],
 )
 def test_only_the_two_human_gestures_unlock_a_write(attribute: str, only_in: set[str]) -> None:
@@ -99,11 +108,11 @@ def test_only_the_two_human_gestures_unlock_a_write(attribute: str, only_in: set
 
 
 def test_no_code_writes_to_partner_central_directly() -> None:
-    """Outside the demo dataset, no write operation of the Selling API is called, but one.
+    """Outside the demo dataset, no write operation of the Selling API is called, but two.
 
     All writes go through the AWS Partner Central agent (MCP), which waits for the second
-    validation. The only exception: ``CreateCustomerAccount``, which the agent cannot make,
-    in ``account_push`` alone, after two validations in Boond (see the test below). The demo
+    validation. The only exceptions: ``CreateCustomerAccount`` and ``UpdateCustomerAccount``,
+    which the agent cannot make, in ``account_push`` alone (see the tests below). The demo
     dataset (``boond_partner_central/demo``) writes to ``Sandbox``.
     """
     model = botocore.session.get_session().get_service_model("partnercentral-selling")
@@ -112,7 +121,25 @@ def test_no_code_writes_to_partner_central_directly() -> None:
     assert "create_opportunity" in writes and "update_opportunity" in writes
     used = {name: modules_using(name, outside="demo/") for name in sorted(writes)}
     direct = {name: modules for name, modules in used.items() if modules}
-    assert direct == {"create_customer_account": {"account_push.py"}}
+    assert direct == {
+        "create_customer_account": {"account_push.py"},
+        "update_customer_account": {"account_push.py"},
+    }
+
+
+def test_automatic_writes_are_off_by_default_and_for_customer_accounts_only() -> None:
+    assert Settings(partner="Exemple", boond_states={}).push_automatic is False
+    # The update of an account exists only for the automatic mapping.
+    assert modules_using("push_automatic") == {"account_sync.py", "account_map.py"}
+    actions = {
+        node.attr
+        for module in ("account_plan.py", "account_sync.py")
+        for node in ast.walk(ast.parse((SOURCE / module).read_text(encoding="utf-8")))
+        if isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "Action"
+    }
+    assert actions == {"ACCOUNT_TO_PC"}
 
 
 @pytest.fixture

@@ -18,6 +18,7 @@ import re
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Final
 
+from boond_partner_central.account_issues import ISSUE_LABELS, IssueKind
 from boond_partner_central.account_map import (
     CHANGES_DAYS,
     STATUS_LABELS,
@@ -96,6 +97,29 @@ def _changes(account_map: AccountMap) -> list[str]:
     return [*lines, *map(_change, account_map.status_changes), ""]
 
 
+def _issues(account_map: AccountMap) -> list[str]:
+    """Customer accounts to check, with what is expected; no section when there is none."""
+    if not account_map.issues:
+        return []
+    lines = [f"## Comptes clients à vérifier ({len(account_map.issues)})", ""]
+    for kind in IssueKind:
+        found = [issue for issue in account_map.issues if issue.kind is kind]
+        if not found:
+            continue
+        lines += [
+            f"### {ISSUE_LABELS[kind]} ({len(found)})",
+            "",
+            "| Société | Boond | Compte client | À faire |",
+            "|---|---|---|---|",
+        ]
+        for issue in sorted(found, key=lambda issue: issue.name.lower()):
+            company = issue.company.id if issue.company else "—"
+            account = cell(issue.account.id) if issue.account else "—"
+            lines.append(f"| {cell(issue.name)} | {company} | {account} | {cell(issue.action)} |")
+        lines.append("")
+    return lines
+
+
 def _scope(account_map: AccountMap) -> str:
     if account_map.scope_flag:
         return f"sociétés qui portent le flag {account_map.scope_flag} seulement"
@@ -124,6 +148,7 @@ def render(account_map: AccountMap) -> str:
         lines += _section(status, account_map.of(status))
     lines += _changes(account_map)
     lines += _updates(account_map)
+    lines += _issues(account_map)
     lines += [
         "## Signaux sans compte Boond",
         "",

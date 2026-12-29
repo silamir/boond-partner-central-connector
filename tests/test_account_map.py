@@ -1,6 +1,7 @@
 """Account map: fictitious companies, opportunities and leads."""
 
 import asyncio
+from dataclasses import replace
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
@@ -11,12 +12,14 @@ from lead_fakes import FakeLeadReader, engagement
 from partner import DEMO_SETTINGS, SETTINGS
 
 from boond_partner_central import account_sources
+from boond_partner_central.account_issues import IssueKind
 from boond_partner_central.account_map import (
     AccountMap,
     Signals,
     Status,
     build_account_map,
     classify,
+    cosell_by_company,
 )
 from boond_partner_central.account_sources import (
     BoondOpportunity,
@@ -434,6 +437,28 @@ def test_as_dict_counts_each_status(
     assert data["scope"] == "flag DEMO" and data["catalog"] == "Sandbox"
     assert data["generated_on"] == "2026-12-18"
     assert data["accounts"][0]["company"] == "boond#company#7541"
+
+
+def test_the_accounts_to_check_come_with_an_automatic_mapping(
+    boond_api: FakeBoond, reader: MapReader, table: "Table"
+) -> None:
+    reader.accounts = [customer_account("cust-acc-1", status="NO_MATCH_FOUND")]
+    boond_api.company(7540, name="Altiplano Énergie", website="", state=1, flags=[DEMO])
+    settings = replace(DEMO_SETTINGS, push_company_states=(1,), push_automatic=True)
+    sources = Sources(boond_api, reader, MappingStore(table))  # type: ignore[arg-type]
+    found = asyncio.run(build_account_map(sources, settings=settings, today=TODAY))
+    assert [issue.kind for issue in found.issues] == [IssueKind.AWS_UNKNOWN]
+    assert found.as_dict()["account_issues"] == {"aws_unknown": 1}
+    assert build(boond_api, reader, table).issues == ()
+
+
+def test_the_cosell_of_each_company_feeds_its_summary(
+    boond_api: FakeBoond, reader: MapReader, table: "Table"
+) -> None:
+    found = cosell_by_company(build(boond_api, reader, table))
+    assert found[boond("company", 7541)].opportunities == ("O1 (Qualified)",)
+    assert found[boond("company", 7541)].next_action.startswith("Rapprocher l'opportunité ACE O1")
+    assert found[boond("company", 7542)].leads == ("eng-1",)
 
 
 # ---- Cross prospects: customer accounts ----

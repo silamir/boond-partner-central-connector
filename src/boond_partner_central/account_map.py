@@ -34,7 +34,7 @@ Read: the ACE opportunities and the customer accounts in the catalog, the
 """
 
 import asyncio
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
@@ -42,6 +42,8 @@ from enum import StrEnum
 from functools import partial
 from typing import Any, Final
 
+from boond_partner_central.account_issues import AccountIssue
+from boond_partner_central.account_plan import plan_accounts
 from boond_partner_central.account_sources import (
     AccountSignal,
     AceSignal,
@@ -58,7 +60,7 @@ from boond_partner_central.account_sources import (
 from boond_partner_central.ace_candidates import Candidate as AceCandidate
 from boond_partner_central.ace_candidates import undeclared
 from boond_partner_central.boond_records import flag_id
-from boond_partner_central.enrichment_tracking import recent_changes
+from boond_partner_central.enrichment_tracking import Cosell, recent_changes
 from boond_partner_central.mappings import Ref, State
 from boond_partner_central.settings import Settings
 
@@ -123,6 +125,8 @@ class Account:
     """Boond resources in charge of the company or of one of its open opportunities."""
     owner: str | None = None
     """Boond resource in charge of the company itself."""
+    ace_stages: tuple[str, ...] = ()
+    """Each ACE opportunity with its stage, for the summary of the customer in Boond."""
     since: str | None = None
     """Date of the last status change (``boond_partner_central.account_history``)."""
 
@@ -199,6 +203,9 @@ class AccountMap:
     """Enrichment notes of the last ``CHANGES_DAYS`` days, most recent first."""
     status_changes: tuple[StatusChange, ...] = ()
     """Status changes of the last ``CHANGES_DAYS`` days, most recent first."""
+    issues: tuple[AccountIssue, ...] = ()
+    """Customer accounts to check (``boond_partner_central.account_issues``), listed in the
+    report. ``as_dict`` only counts them."""
     to_declare: tuple[BoondOpportunity, ...] = ()
     """Open AWS opportunities with no ACE link and no proposal in progress. Not in
     ``as_dict``: for whoever sorts them by manager."""
@@ -213,6 +220,7 @@ class AccountMap:
             "catalog": self.catalog,
             "counts": {status.value: len(self.of(status)) for status in Status},
             "unmapped": dict(self.unmapped),
+            "account_issues": dict(Counter(issue.kind.value for issue in self.issues)),
             "accounts": [account.as_dict() for account in self.accounts],
             "enrichment_updates": [update.as_dict() for update in self.enrichment_updates],
             "status_changes": [change.as_dict() for change in self.status_changes],
@@ -317,6 +325,7 @@ def classify(company: Ref, name: str, signals: Signals, today: date) -> Account:
         next_action=NEXT_ACTION[status](signals, today),
         ace=tuple(dict.fromkeys(s.opportunity.id for s in signals.ace)),
         boond=tuple(boond_ids),
+        ace_stages=tuple(dict.fromkeys(f"{s.opportunity.id} ({s.stage})" for s in signals.ace)),
         leads=tuple(dict.fromkeys(s.lead.id for s in signals.leads)),
         customer_accounts=tuple(dict.fromkeys(s.account.id for s in signals.accounts)),
         aws_reasons=tuple(dict.fromkeys(r for s in signals.promising for r in s.reasons)),
@@ -423,8 +432,25 @@ async def build_account_map(sources: Sources, *, settings: Settings, today: date
             "boond_opportunities_without_company": sum(1 for o in found if o.company is None),
         },
         enrichment_updates=tuple(await _updates(sources, companies, today)),
+        issues=await _issues(sources, settings),
         to_declare=tuple(o for o in scoped if o.ref in free),
     )
+
+
+async def _issues(sources: Sources, settings: Settings) -> tuple[AccountIssue, ...]:
+    """Customer accounts to check, when the connector keeps them aligned with Boond."""
+    if not settings.push_automatic:
+        return ()
+    plan = await plan_accounts(sources.store, sources.boond, sources.partner_central, settings)
+    return tuple(plan.issues)
+
+
+def cosell_by_company(account_map: AccountMap) -> dict[Ref, Cosell]:
+    """What the summary of each customer in Boond takes from the map."""
+    return {
+        account.company: Cosell(account.ace_stages, account.leads, account.next_action)
+        for account in account_map.accounts
+    }
 
 
 async def _updates(sources: Sources, companies: Companies, today: date) -> list[EnrichmentUpdate]:
