@@ -16,6 +16,11 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+### Corrigé
+
+- Mappage automatique : une seconde entre deux écritures. Partner Central n'accepte
+  que deux créations par seconde : un run s'arrêtait après une dizaine de comptes.
+
 ## [0.7.1](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.7.1) - 2026-12-29
 
 ### Corrigé

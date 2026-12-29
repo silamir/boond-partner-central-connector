@@ -12,6 +12,7 @@ without creating an account twice. Nothing is ever deleted.
 """
 
 import asyncio
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Final
@@ -49,6 +50,9 @@ POLICY: Final = "policy:automatic-accounts"
 """Author of the validation in the table: the partner's decision, not a person."""
 REFUSALS: Final = frozenset({"ValidationException", "ConflictException"})
 """Partner Central errors about one company; any other one stops the writes of the run."""
+WRITE_INTERVAL: Final = 1.0
+"""Seconds between two writes. Partner Central takes 2 creations and 2 updates per second at
+most, and its documentation says 1 write per second."""
 MAX_REPORTED: Final = 40
 """Lines of each kind in the Boond report."""
 
@@ -117,6 +121,12 @@ class _Run:
     store: MappingStore
     writer: CustomerAccountWriter
     done: AccountSync = field(default_factory=AccountSync)
+    _next_write: float = 0.0
+
+    def _pace(self) -> None:
+        """Wait for the rate Partner Central accepts, before each write."""
+        time.sleep(max(0.0, self._next_write - time.monotonic()))
+        self._next_write = time.monotonic() + WRITE_INTERVAL
 
     def _error(self, error: ClientError) -> str | None:
         """Code of an error about one company; ``None`` when the run must stop writing."""
@@ -130,6 +140,7 @@ class _Run:
         if not _approve(self.store, payload):
             return
         subject = Subject(payload.company, Action.ACCOUNT_TO_PC)
+        self._pace()
         try:
             created = self.writer.create(payload)
         except ClientError as error:
@@ -146,6 +157,7 @@ class _Run:
     def update(self, update: AccountUpdate, before: Mapping[str, Any] | None) -> None:
         payload = update.payload
         values = {name: getattr(payload, name) for name in update.fields}
+        self._pace()
         try:
             written = self.writer.update(update.account, values)
         except ClientError as error:
