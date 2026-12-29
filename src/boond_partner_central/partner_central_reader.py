@@ -158,6 +158,16 @@ class PartnerCentralReader:
         response = self._selling.get_engagement(Catalog=self._catalog, Identifier=identifier)
         return plain(response)  # type: ignore[no-any-return]
 
+    def get_prospecting_status(self, task: str, lead: str) -> tuple[str, str]:
+        """Status of an enrichment asked for ``lead`` in ``task``, and why it failed."""
+        response = self._selling.get_prospecting_from_engagement_task(
+            Catalog=self._catalog, TaskIdentifier=task
+        )
+        for item in response["Engagements"]:
+            if item["EngagementIdentifier"] == lead:
+                return item["Status"], item.get("Message") or item.get("ReasonCode") or ""
+        return "PENDING", ""
+
     def list_customer_accounts(
         self, modified_since: str | None = None, limit: int | None = None
     ) -> list[dict[str, Any]]:

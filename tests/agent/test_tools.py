@@ -384,6 +384,7 @@ def test_ace_candidates_lists_aws_opportunities_not_yet_declared(table: "Table")
             "source": "boond#opportunity#2986",
             "title": "Plateforme data sur AWS",
             "pending_version": None,
+            "prospect": None,
         }
     ]
 
@@ -574,3 +575,32 @@ def test_propose_only_links_an_existing_ace_opportunity(table: "Table") -> None:
             source_version="v1",
             summary=SUMMARY,
         )
+
+
+def test_a_boond_lead_is_not_declared_in_ace(table: "Table") -> None:
+    api = FakeBoond()
+    api.open_opportunity(3000, "Piste AWS", "aws", company=7540, state=0)
+    api.companies["7540"] = {"name": "Gypaète Logistique"}
+    proposals = Proposals(MappingStore(table), dry_run=True, prospect_states=(0,))
+    (tool,) = candidate_tools(api, proposals.store, prospect_states=(0,))
+    assert json.loads(call(tool)) == []
+    propose = next(t for t in mapping_tools(proposals) if t.name == "propose")
+    arguments = {"source": "boond#opportunity#3000", "source_version": "v1", "summary": "Piste"}
+    with pytest.raises(ToolError, match="sans toi"):
+        call(propose, action="opportunity_to_lead", **arguments)
+
+
+def test_an_opportunity_still_a_lead_gets_no_ace_draft(table: "Table") -> None:
+    api = boond_with_opportunity()
+    api.opportunities["7"]["state"] = 0
+    proposals = proposals_for(table, dry_run=False, boond_api=api)
+    proposals.prospect_states = (0,)
+    with pytest.raises(ToolError, match="encore une piste"):
+        call(
+            ace_tool(proposals),
+            source=OPPORTUNITY.key,
+            source_version="2026-12-17",
+            summary="Piste.",
+            ace=ACE_FIELDS,
+        )
+    assert api.actions == {}

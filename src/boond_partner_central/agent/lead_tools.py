@@ -21,9 +21,10 @@ from boond_partner_central.boond_companies import company_facts, find_companies
 from boond_partner_central.boond_records import BoondReadError
 from boond_partner_central.lead_boond import MAX_PROBLEM, plan_lines
 from boond_partner_central.leads import MOTION_LABELS, Lead, unhandled_leads
-from boond_partner_central.mappings import Action, Ref, Subject, System
+from boond_partner_central.mappings import Action, MappingStore, Ref, Subject, System
 from boond_partner_central.matching import Candidate, score
 from boond_partner_central.partner_central_reader import PartnerCentralReader
+from boond_partner_central.prospect_draft import boond_source
 from boond_partner_central.review_queue import Draft, ToolCaller
 from boond_partner_central.texts import DEFAULT_TEXTS
 
@@ -57,6 +58,12 @@ def _brief(lead: Lead) -> dict[str, Any]:
         "enrichment": lead.enrichment.lines(),
         "motion": MOTION_LABELS[lead.motion],
     }
+
+
+async def _followed_by(store: MappingStore, lead: Ref) -> Ref | None:
+    """Boond opportunity that this lead is the prospect of."""
+    links = await asyncio.to_thread(store.links_of, lead)
+    return next((link.boond for link in links if link.boond.kind == "opportunity"), None)
 
 
 async def _read_lead(reader: PartnerCentralReader, source: Ref) -> Lead:
@@ -146,6 +153,11 @@ def lead_tools_for(
                 filiales).
         """
         lead = await _read_lead(reader, parse_ref(source))
+        from_boond = boond_source(lead.source_id) or await _followed_by(proposals.store, lead.ref)
+        if from_boond is not None:
+            raise ToolError(
+                f"ce lead est déjà suivi dans Boond ({from_boond.key}) : rien à y reprendre"
+            )
         try:
             chosen = await _chosen(client, lead, company)
         except (BoondReadError, MCPError) as error:

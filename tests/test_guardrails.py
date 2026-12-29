@@ -15,6 +15,10 @@ A partner may also decide, once and for customer accounts only, that no validati
 records the decision under its own author and reaches Partner Central only through
 ``CustomerAccountWriter``; it can neither touch a lead or an opportunity, nor delete an account.
 
+The same holds for prospects created from Boond leads (``Settings.prospects_automatic``, off by
+default, ``boond_partner_central.prospect_sync``): that module creates prospects and asks AWS to
+enrich them; it can neither change nor disqualify one, nor touch an opportunity.
+
 These tests check that each step is mandatory, that only these two gestures unlock a write,
 and that no other code can unlock it.
 """
@@ -91,15 +95,21 @@ def modules_using(attribute: str, *, outside: str | None = None) -> set[str]:
 @pytest.mark.parametrize(
     ("attribute", "only_in"),
     [
-        # First validation: decision read in Boond, or the partner's for its customer accounts.
-        ("validate", {"review.py", "account_sync.py"}),
+        # First validation: decision read in Boond, or the partner's own (accounts, prospects).
+        ("validate", {"review.py", "account_sync.py", "prospect_sync.py"}),
         ("request_write", {"confirmation.py"}),  # only write request to Partner Central
         ("await_confirmation", {"confirmation.py", "account_push.py"}),
         ("APPROVE", {"confirmation.py"}),  # only approval, after "ACE confirmé"
         # Partner Central: after "ACE confirmé"; Boond (leads): after "ACE validé".
         (
             "mark_written",
-            {"confirmation.py", "lead_boond.py", "account_push.py", "account_sync.py"},
+            {
+                "confirmation.py",
+                "lead_boond.py",
+                "account_push.py",
+                "account_sync.py",
+                "prospect_sync.py",
+            },
         ),
     ],
 )
@@ -108,11 +118,12 @@ def test_only_the_two_human_gestures_unlock_a_write(attribute: str, only_in: set
 
 
 def test_no_code_writes_to_partner_central_directly() -> None:
-    """Outside the demo dataset, no write operation of the Selling API is called, but two.
+    """Outside the demo dataset, no write operation of the Selling API is called, but four.
 
     All writes go through the AWS Partner Central agent (MCP), which waits for the second
     validation. The only exceptions: ``CreateCustomerAccount`` and ``UpdateCustomerAccount``,
-    which the agent cannot make, in ``account_push`` alone (see the tests below). The demo
+    which the agent cannot make, in ``account_push`` alone; ``CreateEngagement`` and
+    ``StartProspectingFromEngagementTask``, in ``prospect_sync`` alone. The demo
     dataset (``boond_partner_central/demo``) writes to ``Sandbox``.
     """
     model = botocore.session.get_session().get_service_model("partnercentral-selling")
@@ -124,22 +135,34 @@ def test_no_code_writes_to_partner_central_directly() -> None:
     assert direct == {
         "create_customer_account": {"account_push.py"},
         "update_customer_account": {"account_push.py"},
+        "create_engagement": {"prospect_sync.py"},
+        "start_prospecting_from_engagement_task": {"prospect_sync.py"},
     }
+
+
+def actions_named_in(*modules: str) -> set[str]:
+    return {
+        node.attr
+        for module in modules
+        for node in ast.walk(ast.parse((SOURCE / module).read_text(encoding="utf-8")))
+        if isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "Action"
+    }
+
+
+def test_automatic_prospects_are_off_by_default_and_touch_nothing_else() -> None:
+    assert Settings(partner="Exemple", boond_states={}).prospects_automatic is False
+    assert modules_using("prospects_automatic") == {"prospect_sync.py"}
+    modules = ("prospect_plan.py", "prospect_sync.py", "prospect_notes.py")
+    assert actions_named_in(*modules) == {"OPPORTUNITY_TO_LEAD"}
 
 
 def test_automatic_writes_are_off_by_default_and_for_customer_accounts_only() -> None:
     assert Settings(partner="Exemple", boond_states={}).push_automatic is False
     # The update of an account exists only for the automatic mapping.
     assert modules_using("push_automatic") == {"account_sync.py", "account_map.py"}
-    actions = {
-        node.attr
-        for module in ("account_plan.py", "account_sync.py")
-        for node in ast.walk(ast.parse((SOURCE / module).read_text(encoding="utf-8")))
-        if isinstance(node, ast.Attribute)
-        and isinstance(node.value, ast.Name)
-        and node.value.id == "Action"
-    }
-    assert actions == {"ACCOUNT_TO_PC"}
+    assert actions_named_in("account_plan.py", "account_sync.py") == {"ACCOUNT_TO_PC"}
 
 
 @pytest.fixture

@@ -56,6 +56,7 @@ class Texts:
     title_match: str = "Rapprocher l'opportunité de son opportunité ACE"
     title_account: str = "Rapprocher le compte de Partner Central"
     title_pipeline: str = "Mettre à jour l'opportunité ACE"
+    title_prospect: str = "Rapprocher la piste d'un prospect AWS"
     title_batch: str = "Déclarer des comptes clients dans Partner Central"
     proposal_heading: str = "Co-sell AWS · {title} · à valider"
     proposal_from: str = "Proposition de l'agent {agent}."
@@ -201,6 +202,51 @@ class Texts:
     lead_heading: str = "Co-sell AWS · lead Partner Central {lead}"
     lead_linked: str = "Lead AWS rattaché à la société Boond {company} après validation."
 
+    # Prospects from Boond leads (``prospect_sync``, ``prospect_tracking``).
+    prospect_decide: str = (
+        "Pour décider, remplacez le flag « {pending} » de cette action par « {validated} » si "
+        "c'est le même prospect, ou par « {refused} » si c'en est un autre. Rien n'est écrit "
+        "dans Partner Central par cette décision."
+    )
+    prospect_ask: str = (
+        "AWS connaît déjà un prospect proche de cette piste : {lead} ({reasons}).\n"
+        "RAPPROCHEMENT À CONFIRMER : est-ce le même ? L'agent ne crée pas de prospect tant que "
+        "vous n'avez pas répondu."
+    )
+    prospect_heading: str = "Co-sell AWS · prospect Partner Central {lead}"
+    prospect_linked: str = (
+        "La piste Boond {opportunity} correspond à un prospect qu'AWS connaît déjà ({reasons}) : "
+        "l'agent {agent} l'a reliée, sans rien écrire dans Partner Central."
+    )
+    prospect_confirmed: str = (
+        "La piste Boond {opportunity} est reliée à ce prospect après votre validation."
+    )
+    prospect_created: str = (
+        "L'agent {agent} a créé ce prospect dans Partner Central (catalog {catalog}). Voici "
+        "exactement ce qui a été envoyé à AWS :"
+    )
+    prospect_next: str = (
+        "AWS va l'enrichir : l'agent notera ici ce qu'AWS en sait. La piste sera proposée à la "
+        "déclaration dans ACE quand elle sera qualifiée dans Boond."
+    )
+    prospect_incomplete_heading: str = "Co-sell AWS · piste à compléter"
+    prospect_incomplete: str = (
+        "Cette piste n'est pas encore envoyée à AWS comme prospect. À renseigner ou à corriger "
+        "dans Boond :"
+    )
+    prospect_refused: str = (
+        "Partner Central a refusé de créer le prospect de cette piste ({code}). Vérifiez dans "
+        "Boond la société et le contact : l'agent réessaiera quand ils auront changé."
+    )
+    prospect_known: str = "Prospect Partner Central {lead} · {company}."
+    prospect_motion: str = "Prochaine étape conseillée : {motion}."
+    prospect_not_enriched: str = "AWS n'a pas pu enrichir ce prospect : {reason}."
+    prospect_lost: str = (
+        "La piste est perdue ou abandonnée dans Boond. Pour l'indiquer à AWS, ouvrez le prospect "
+        "{lead} dans Partner Central et disqualifiez-le : l'agent ne le fait pas lui-même."
+    )
+    prospect_followed: str = "Cette opportunité fait suite au prospect Partner Central {lead}."
+
     # Notes with nothing to decide (``enrichment_tracking``, ``invitations``).
     enrichment_first: str = "Co-sell AWS · enrichissement AWS au {date}"
     enrichment_changed: str = "Co-sell AWS · évolution de l'enrichissement AWS au {date}"
@@ -274,6 +320,7 @@ class Texts:
             Action.ACCOUNT_MAPPING: self.title_account,
             Action.PIPELINE_UPDATE: self.title_pipeline,
             Action.ACCOUNT_TO_PC: self.title_batch,
+            Action.OPPORTUNITY_TO_LEAD: self.title_prospect,
         }[action]
 
 

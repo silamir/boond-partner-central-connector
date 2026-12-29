@@ -208,6 +208,10 @@ class Lead:
     source: str = ""
     qualification: str = ""
     enrichment: Enrichment = Enrichment()
+    source_id: str = ""
+    """Identifier given by whoever created it (``boond_partner_central.prospect_draft``)."""
+    prospected: bool = False
+    """AWS has answered, even with an empty enrichment."""
 
     @classmethod
     def from_engagement(cls, engagement: Mapping[str, Any]) -> "Lead":
@@ -232,6 +236,11 @@ class Lead:
             source=_text(latest, "SourceName") or _text(latest, "SourceType"),
             qualification=_text(lead, "QualificationStatus"),
             enrichment=Enrichment.from_payloads(lead, _payload(engagement, PROSPECTING_CONTEXT)),
+            source_id=_text(latest, "SourceId"),
+            prospected=any(
+                context.get("Type") == PROSPECTING_CONTEXT
+                for context in engagement.get("Contexts") or []
+            ),
         )
 
     @property

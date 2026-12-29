@@ -75,6 +75,16 @@ class Settings:
     decision, for customer accounts only."""
     push_creations_per_run: int = 500
     """Customer accounts created by one automatic run, at most; the next run goes on."""
+    prospect_states: tuple[int, ...] = ()
+    """Boond opportunity states of a lead: an AWS opportunity in one of them is a Partner Central
+    prospect, not an ACE opportunity (``boond_partner_central.prospect_leads``). They must map to
+    an open stage in ``boond_states``. Empty: no prospect, every AWS opportunity goes to ACE."""
+    prospects_automatic: bool = False
+    """Create the prospects with no human validation (``boond_partner_central.prospect_sync``):
+    the company and the name, e-mail and job title of the contact are sent to AWS. The partner's
+    own decision, for prospects only. Without it, leads are only linked to known prospects."""
+    prospects_per_run: int = 50
+    """Prospects created by one run, at most; the next run goes on."""
     texts: Texts = DEFAULT_TEXTS
     """Name of the agent, Boond flags and texts of the Boond actions. Give the same ones to
     ``BoondReviewQueue`` and ``partner_central_agent``."""

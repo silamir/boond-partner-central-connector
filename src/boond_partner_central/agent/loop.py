@@ -114,9 +114,10 @@ class Toolbox:
         """Claude's tools for ``mode``: Boond reads, the agent's own tools, the AWS agent."""
         gateway, reader, proposals = self.gateway, self.reader, self.proposals
         perimeter = proposals.perimeter = Perimeter(gateway, self.settings.scope)
+        states = proposals.prospect_states = self.settings.prospect_states
         own_tools = [
             *partner_central_tools(reader),
-            *candidate_tools(gateway, proposals.store, self.settings.aws_tool, perimeter),
+            *candidate_tools(gateway, proposals.store, self.settings.aws_tool, perimeter, states),
             *mapping_tools(proposals),
             *lead_tools_for(proposals, reader, gateway),
             *hygiene_tools(reader, proposals.store, gateway, self.settings),

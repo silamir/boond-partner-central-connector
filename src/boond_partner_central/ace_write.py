@@ -54,6 +54,7 @@ from boond_partner_central.confirmation import (
 )
 from boond_partner_central.mappings import (
     Action,
+    MappingStore,
     Proposal,
     Ref,
     TransitionRefused,
@@ -61,6 +62,7 @@ from boond_partner_central.mappings import (
 )
 from boond_partner_central.partner_central_reader import PartnerCentralReader
 from boond_partner_central.pipeline_write import report_lines, sides
+from boond_partner_central.prospect_leads import linked
 from boond_partner_central.review_queue import BoondReviewQueue, Draft
 
 INSTRUCTION: Final = (
@@ -146,11 +148,16 @@ def follow_ups(reader: PartnerCentralReader, catalog: str) -> FollowUp:
 
 
 def report_in_boond(
-    queue: BoondReviewQueue, reader: PartnerCentralReader, catalog: str, validator: Ref | None
+    queue: BoondReviewQueue,
+    reader: PartnerCentralReader,
+    catalog: str,
+    validator: Ref | None,
+    store: MappingStore | None = None,
 ) -> AfterWrite:
     """Add a note on the Boond opportunity: linked ACE opportunity and AWS review status.
 
-    For a pipeline fix, the note gives the stage and target close date now in ACE.
+    For a pipeline fix, the note gives the stage and target close date now in ACE. With
+    ``store``, it also names the prospect that the opportunity follows.
     """
 
     texts = queue.texts
@@ -179,6 +186,9 @@ def report_in_boond(
             texts.fill(how),
             texts.fill(texts.ace_review, review=review),
         ]
+        if store is not None:
+            lead = await asyncio.to_thread(linked, store, proposal.subject.source, "lead")
+            lines += [texts.fill(texts.prospect_followed, lead=lead.id)] if lead else []
         draft = Draft(proposal.subject, proposal.version, "report", target)
         anchor = await queue.anchor_for(draft, validator)
         await queue.post_report(anchor, lines)

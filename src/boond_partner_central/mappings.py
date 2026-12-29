@@ -6,8 +6,9 @@ contact, amount).
 **Proposals.** Each agent flow proposes an action on a source object, which a human validates
 or refuses before anything is written. With ``lead_to_boond``, a Partner Central lead becomes,
 or joins, a Boond company. With ``opportunity_to_ace``, an "aws" Boond opportunity becomes an
-ACE opportunity. With ``account_mapping``, a Boond company is matched with a Partner Central
-customer account. With ``pipeline_update``, an ACE opportunity is updated from Boond.
+ACE opportunity. With ``opportunity_to_lead``, one that is still a lead becomes, or joins, a
+Partner Central prospect. With ``account_mapping``, a Boond company is matched with a Partner
+Central customer account. With ``pipeline_update``, an ACE opportunity is updated from Boond.
 
 There is at most one proposal per source object and per action (``pk`` = source object,
 ``sk`` = ``proposal#<action>``), for a given version of that object. States follow
@@ -122,6 +123,9 @@ class Action(StrEnum):
     OPPORTUNITY_TO_ACE = "opportunity_to_ace"
     ACCOUNT_MAPPING = "account_mapping"
     PIPELINE_UPDATE = "pipeline_update"
+    OPPORTUNITY_TO_LEAD = "opportunity_to_lead"
+    """A Boond opportunity still at the lead stage, linked to a Partner Central prospect or
+    created as one (``boond_partner_central.prospect_sync``)."""
     ACCOUNT_TO_PC = "account_to_pc"
     """A Boond company sent to Partner Central as a customer account, in a batch
     (``boond_partner_central.account_batches``)."""
@@ -150,11 +154,15 @@ TRANSITIONS: Mapping[State, frozenset[State]] = {
 }
 """Allowed transitions within one version; a new version starts again from ``proposed``."""
 
-RENEWABLE: frozenset[Action] = frozenset({Action.PIPELINE_UPDATE, Action.ACCOUNT_TO_PC})
+RENEWABLE: frozenset[Action] = frozenset(
+    {Action.PIPELINE_UPDATE, Action.ACCOUNT_TO_PC, Action.OPPORTUNITY_TO_LEAD}
+)
 """Actions that a new version can propose again after a decision.
 
 ``account_to_pc`` chooses itself which companies to propose again: only those whose send
-stopped because the company changed in Boond (``boond_partner_central.account_batches``)."""
+stopped because the company changed in Boond (``boond_partner_central.account_batches``).
+``opportunity_to_lead`` proposes again only an opportunity with no prospect yet
+(``boond_partner_central.prospect_plan``)."""
 
 
 @dataclass(frozen=True)

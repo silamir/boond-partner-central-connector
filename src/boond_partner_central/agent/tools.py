@@ -225,6 +225,11 @@ async def _ace_draft(proposals: "Proposals", source: Ref, fields: AceFields) -> 
         facts = await read_facts(proposals.queue.client, source)
     except (BoondReadError, MCPError) as error:
         raise ToolError(f"lecture Boond impossible : {error}") from error
+    if facts.state in proposals.prospect_states:
+        raise ToolError(
+            "cette opportunité est encore une piste : l'agent en fait un prospect Partner Central, "
+            "pas une opportunité ACE. Rien à proposer tant qu'elle n'est pas qualifiée dans Boond"
+        )
     draft = AceDraft(facts, choices, proposals.catalog, proposals.solution)
     problems = draft.problems(proposals.today())
     if problems:
@@ -298,6 +303,8 @@ class Proposals:
     """Partner Central catalog of the deployment, for the ACE drafts."""
     solution: str = DEFAULT_SOLUTION
     """Partner solution declared in the ACE drafts (``Settings.solution``)."""
+    prospect_states: tuple[int, ...] = ()
+    """Boond states never declared in ACE (``Settings.prospect_states``); set by the toolbox."""
     perimeter: Perimeter | None = None
     """Records that may receive a proposal (``Settings.scope``); set by the toolbox."""
     today: Callable[[], date] = field(default=lambda: datetime.now(UTC).date())
@@ -340,6 +347,7 @@ def candidate_tools(
     store: MappingStore,
     aws_tool: str = AWS_TOOL,
     perimeter: Perimeter | None = None,
+    prospect_states: tuple[int, ...] = (),
 ) -> list[BetaAsyncFunctionTool[Any]]:
     """Boond opportunities to declare in ACE (read only)."""
 
@@ -350,10 +358,13 @@ def candidate_tools(
         Écarte celles déjà liées à une opportunité ACE et celles dont la
         déclaration est déjà validée, écrite ou refusée. pending_version est la
         version d'une déclaration déjà proposée, en attente du commercial : ne la
-        repropose que si l'opportunité a changé depuis.
+        repropose que si l'opportunité a changé depuis. prospect est le prospect
+        Partner Central auquel elle fait suite, s'il y en a un : cite-le dans ton
+        résumé. Une opportunité encore à l'état de piste n'est pas ici quand le
+        partenaire en fait des prospects.
         """
         try:
-            found = await ace_candidates(client, store, aws_tool)
+            found = await ace_candidates(client, store, aws_tool, prospect_states)
             if perimeter is not None:
                 found = [c for c in found if await perimeter.contains(c.opportunity)]
         except (BoondSearchError, BoondReadError, MCPError) as error:
@@ -364,6 +375,7 @@ def candidate_tools(
                     "source": candidate.opportunity.key,
                     "title": candidate.title,
                     "pending_version": candidate.pending_version,
+                    "prospect": candidate.lead.key if candidate.lead else None,
                 }
                 for candidate in found
             ]
@@ -457,6 +469,8 @@ def mapping_tools(proposals: Proposals) -> list[BetaAsyncFunctionTool[Any]]:
             raise ToolError(
                 "l'envoi des sociétés Boond vers Partner Central se fait par lot, sans toi"
             )
+        if draft.subject.action is Action.OPPORTUNITY_TO_LEAD:
+            raise ToolError("les pistes Boond deviennent des prospects AWS sans toi")
         if draft.subject.action is Action.OPPORTUNITY_TO_ACE and draft.target is None:
             raise ToolError(
                 "déclaration d'une nouvelle opportunité dans ACE : appelle "

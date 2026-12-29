@@ -159,3 +159,22 @@ def test_propose_lead_reports_bad_references_and_reading_problems(table: "Table"
         call(propose, source=LEAD.key, summary=SUMMARY, company="boond#contact#3")
     with pytest.raises(ToolError, match="lecture Boond impossible"):
         call(propose, source=LEAD.key, summary=SUMMARY, company="boond#company#404")
+
+
+@pytest.mark.parametrize("created_from_boond", [True, False])
+def test_the_prospect_of_a_boond_lead_is_not_taken_back(
+    table: "Table", created_from_boond: bool
+) -> None:
+    lead, opportunity = engagement(), boond("opportunity", 3000)
+    boond_api = FakeBoond()
+    proposals, found = tools(table, boond_api, FakeLeadReader(lead))
+    if created_from_boond:
+        lead["Contexts"][0]["Payload"]["Lead"]["Interactions"][-1]["SourceId"] = "AO3000"
+    else:
+        subject = Subject(opportunity, Action.OPPORTUNITY_TO_LEAD)
+        proposals.store.propose(subject, "v1")
+        proposals.store.validate(subject, "v1", "policy:test")
+        proposals.store.mark_written(subject, "v1", LEAD)
+    with pytest.raises(ToolError, match="déjà suivi dans Boond"):
+        call(found["propose_lead"], source=LEAD.key, summary=SUMMARY)
+    assert boond_api.actions == {}

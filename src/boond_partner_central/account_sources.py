@@ -322,18 +322,24 @@ async def _lead_signal(
 async def lead_signals(
     reader: PartnerCentralReader, store: MappingStore, companies: Companies
 ) -> tuple[list[LeadSignal], int]:
-    """Recent leads not rejected, and their company; number of those without a company."""
+    """Recent leads to work, and their company; number of those without a company.
+
+    Left out: those rejected, and the prospects of a Boond opportunity.
+    """
     summaries = await asyncio.to_thread(reader.list_leads)
     recent = sorted(summaries, key=version_of, reverse=True)[:MAX_LEADS]
     leads = [partner_central("lead", str(summary["Id"])) for summary in recent]
-    refused = await asyncio.gather(*(asyncio.to_thread(_refused, store, lead) for lead in leads))
-    kept = [lead for lead, out in zip(leads, refused, strict=True) if not out]
+    left_out = await asyncio.gather(*(asyncio.to_thread(_left_out, store, lead) for lead in leads))
+    kept = [lead for lead, out in zip(leads, left_out, strict=True) if not out]
     found = await asyncio.gather(*(_lead_signal(reader, store, companies, lead) for lead in kept))
     signals = [signal for signal in found if signal is not None]
     return signals, len(found) - len(signals)
 
 
-def _refused(store: MappingStore, lead: Ref) -> bool:
+def _left_out(store: MappingStore, lead: Ref) -> bool:
+    """Rejected, or the prospect of a Boond opportunity: that one is on the map itself."""
+    if any(link.boond.kind == "opportunity" for link in store.links_of(lead)):
+        return True
     proposal = store.get(Subject(lead, Action.LEAD_TO_BOOND))
     return proposal is not None and proposal.state is State.REFUSED
 

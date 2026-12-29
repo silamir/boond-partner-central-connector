@@ -217,10 +217,15 @@ class FakeBoond:
             return self._perimeter("opportunity", self.opportunities, arguments)
         if "fields" in arguments:
             return self._projected_opportunities(arguments)
-        wanted = set(arguments.get("tools", []))
+        wanted, states = set(arguments.get("tools", [])), arguments.get("opportunityStates", [])
         page, size = arguments.get("page", 1), arguments.get("pageSize", 30)
         ids = sorted(
-            (i for i, o in self.opportunities.items() if not wanted or wanted & set(o["tools"])),
+            (
+                i
+                for i, o in self.opportunities.items()
+                if (not wanted or wanted & set(o["tools"]))
+                and ("opportunityStates" not in arguments or o.get("state") in states)
+            ),
             key=int,
             reverse=True,
         )

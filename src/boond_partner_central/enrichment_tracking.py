@@ -395,8 +395,8 @@ class EnrichmentChange:
 
     @property
     def what(self) -> str:
-        kind = "compte client" if self.subject.kind == "account" else "lead"
-        return f"{kind} {self.subject.id}"
+        kinds = {"account": "compte client", "opportunity": "piste Boond"}
+        return f"{kinds.get(self.subject.kind, 'lead')} {self.subject.id}"
 
 
 def recent_changes(store: MappingStore, since: date) -> list[EnrichmentChange]:

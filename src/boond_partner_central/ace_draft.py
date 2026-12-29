@@ -125,7 +125,7 @@ COUNTRIES: Final = {
 }
 """Countries as Boond writes them; a two-letter ISO code is accepted too."""
 
-_EMAIL = re.compile(r"[a-z0-9!#$%&'*+/=?^_`{|}~.-]+@[a-z0-9.-]+\.[a-z]{2,}")
+EMAIL: Final = re.compile(r"[a-z0-9!#$%&'*+/=?^_`{|}~.-]+@[a-z0-9.-]+\.[a-z]{2,}")
 _TAG = re.compile(r"<[^>]+>")
 
 
@@ -218,6 +218,10 @@ class BoondFacts:
     closing_date: str
     customer: Customer | None = None
     contact: Contact | None = None
+    state: int | None = None
+    """Boond state of the opportunity."""
+    created: str = ""
+    """Creation date of the opportunity in Boond (ISO 8601)."""
 
 
 def plain_text(value: str) -> str:
@@ -248,6 +252,7 @@ async def read_facts(client: ToolCaller, opportunity: Ref) -> BoondFacts:
             email=attribute(person, "email1").lower(),
             title=attribute(person, "function"),
         )
+    state = attribute(data, "state")
     return BoondFacts(
         opportunity=opportunity,
         title=attribute(data, "title"),
@@ -255,6 +260,8 @@ async def read_facts(client: ToolCaller, opportunity: Ref) -> BoondFacts:
         closing_date=attribute(data, "closingDate")[:10],
         customer=customer,
         contact=contact,
+        state=int(state) if state.isdecimal() else None,
+        created=attribute(data, "creationDate"),
     )
 
 
@@ -350,7 +357,7 @@ class AceDraft:
             "LifeCycle": {"Stage": STAGE, "TargetCloseDate": facts.closing_date},
         }
         contact = facts.contact
-        if contact and contact.last_name and _EMAIL.fullmatch(contact.email):
+        if contact and contact.last_name and EMAIL.fullmatch(contact.email):
             request["Customer"]["Contacts"] = [
                 {
                     key: value

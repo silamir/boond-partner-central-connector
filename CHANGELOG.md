@@ -16,6 +16,27 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+### Ajouté
+
+- Pistes Boond → prospects Partner Central (`Settings.prospect_states`, vide par
+  défaut) : une opportunité Boond « aws » encore à l'état de piste est reliée au
+  prospect qu'AWS connaît déjà. Un rapprochement incertain est demandé dans Boond.
+- Création automatique des prospects (`Settings.prospects_automatic`, désactivée
+  par défaut, `Settings.prospects_per_run`) : sans validation humaine, avec une note
+  Boond qui dit exactement ce qui a été envoyé. S'il manque une information, la note
+  dit quoi corriger et rien n'est envoyé.
+- Enrichissement AWS demandé une seule fois par prospect, puis noté sur
+  l'opportunité Boond avec la prochaine étape conseillée. Une piste perdue propose
+  de disqualifier le prospect.
+- `ace_candidates` donne le prospect auquel une opportunité fait suite, et la note
+  d'écriture ACE le cite (`report_in_boond(store=…)`).
+
+### Modifié
+
+- Avec `prospect_states`, une piste n'est plus proposée à la déclaration ACE : la
+  carte des comptes la montre en « Lead AWS à traiter ». Son prospect n'est plus
+  proposé à la reprise dans Boond.
+
 ## [0.7.2](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.7.2) - 2026-12-29
 
 ### Corrigé
