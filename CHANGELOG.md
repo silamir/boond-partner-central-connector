@@ -16,6 +16,8 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+## [0.7.2](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.7.2) - 2026-12-29
+
 ### Corrigé
 
 - Mappage automatique : une seconde entre deux écritures. Partner Central n'accepte
