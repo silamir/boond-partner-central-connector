@@ -78,6 +78,10 @@ class MapReader(FakeLeadReader):
     def list_customer_accounts(self) -> list[dict[str, Any]]:
         return self.accounts
 
+    def get_customer_account(self, identifier: str) -> dict[str, Any]:
+        found = next(a for a in self.accounts if a["Id"] == identifier)
+        return {**found, "Account": found["CustomerAccount"]}
+
 
 @pytest.fixture
 def boond_api() -> FakeBoond:

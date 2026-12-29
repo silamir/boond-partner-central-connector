@@ -46,7 +46,11 @@ class PartnerCentral:
         self.updates: list[dict[str, Any]] = []
 
     def list_customer_accounts(self) -> list[dict[str, Any]]:
-        return self.accounts
+        """As ``SearchCustomerAccounts``: of the account itself, the name only."""
+        return [
+            {**a, "CustomerAccount": {"CompanyName": a["CustomerAccount"]["CompanyName"]}}
+            for a in self.accounts
+        ]
 
     def _raise(self, key: str, operation: str) -> None:
         if key in self.errors:
@@ -67,8 +71,9 @@ class PartnerCentral:
     def _account(self, ident: str) -> dict[str, Any]:
         return next(a for a in self.accounts if a["Id"] == ident)
 
-    def get_customer_account(self, **request: Any) -> dict[str, Any]:
-        found = self._account(request["Identifier"])
+    def get_customer_account(self, identifier: str = "", **request: Any) -> dict[str, Any]:
+        """For the reader (``identifier``) and for the writer (Selling API request)."""
+        found = self._account(identifier or request["Identifier"])
         shown = {k: v for k, v in found.items() if k != "CustomerAccount"}
         return {**shown, "Account": found["CustomerAccount"]}
 
@@ -239,6 +244,27 @@ def test_the_first_time_only_missing_values_are_sent(api: FakeBoond, table: "Tab
             (IssueKind.DIFFERENT, "Vérifier et corriger d'un côté ou de l'autre : nom")
         ]
         assert found.update == []
+
+
+def test_an_account_already_complete_is_left_alone(api: FakeBoond, table: "Table") -> None:
+    account = known_account()
+    account["CustomerAccount"]["Address"]["City"] = "Lyon"
+    pc = PartnerCentral(account)
+
+    found = plan(api, pc, table)
+
+    assert (found.update, found.issues) == ([], [])
+    writer = CustomerAccountWriter(pc, "AWS")  # type: ignore[arg-type]
+    writer.update(partner_central("account", "cust-acc-1"), {"country": "FR"})
+    assert pc.updates[0]["Account"]["Address"] == {"CountryCode": "FR", "City": "Lyon"}
+
+
+def test_the_website_of_an_existing_account_reveals_a_duplicate(
+    api: FakeBoond, table: "Table"
+) -> None:
+    other = customer_account(partner_id="", company="Autre Nom", website="https://brisach.example")
+    found = plan(api, PartnerCentral(other), table)
+    assert [i.company for i in found.issues] == [boond("company", 7541)]
 
 
 def test_an_account_without_partner_identifier_is_updated_without_it(table: "Table") -> None:

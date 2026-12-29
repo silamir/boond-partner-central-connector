@@ -105,8 +105,9 @@ class CustomerAccountWriter:
         if "website" in values:
             details["WebsiteUrl"] = values["website"]
             details.pop("Domain", None)  # it named the previous website
-        if "country" in values:
-            details["Address"] = {"CountryCode": values["country"]}
+        address = details.get("Address") or {}
+        if "country" in values and address.get("CountryCode") != values["country"]:
+            details["Address"] = {"CountryCode": values["country"]}  # the city was elsewhere
         request: dict[str, Any] = {
             **key,
             "Account": details,
