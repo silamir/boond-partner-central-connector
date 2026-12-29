@@ -95,6 +95,18 @@ class AccountPlan:
         return {kind: count for kind, count in found.items() if count}
 
 
+def full_accounts(reader: PartnerCentralReader) -> list[dict[str, Any]]:
+    """Every customer account, with its website and its address.
+
+    ``SearchCustomerAccounts`` gives the name only. Each account is read in turn: Partner
+    Central refuses four reads at a time (about 7 accounts per second, one by one).
+    """
+    return [
+        {**summary, "CustomerAccount": reader.get_customer_account(str(summary["Id"]))["Account"]}
+        for summary in reader.list_customer_accounts()
+    ]
+
+
 def _value(text: str | None) -> str:
     return "" if text is None or text == "null" else text.strip()
 
@@ -236,7 +248,7 @@ async def plan_accounts(
     prefix = settings.account_prefix
     flag = await flag_id(client, settings.accounts_flag) if settings.accounts_flag else None
     facts = await company_values(client, settings.push_company_states, flag)
-    summaries = await asyncio.to_thread(reader.list_customer_accounts)
+    summaries = await asyncio.to_thread(full_accounts, reader)
     accounts = [CustomerAccount.from_payload(summary) for summary in summaries]
     found = await asyncio.to_thread(known, store, summaries, prefix)
     pushes = await asyncio.to_thread(_pushes, store)

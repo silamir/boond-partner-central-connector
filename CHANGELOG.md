@@ -16,6 +16,14 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+### Corrigé
+
+- Mappage automatique : chaque compte client est lu en entier avant d'être comparé
+  à Boond. La recherche de Partner Central ne donne que le nom : le site web et le
+  pays semblaient manquer partout, ce qui préparait des mises à jour inutiles qui
+  effaçaient la ville, et cachait les doublons reconnaissables à leur site web.
+- Mise à jour d'un compte client : l'adresse est gardée si le pays ne change pas.
+
 ## [0.7.0](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.7.0) - 2026-12-29
 
 ### Ajouté
