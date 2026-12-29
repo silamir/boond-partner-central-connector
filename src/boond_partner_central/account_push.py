@@ -20,10 +20,10 @@ back in a later batch with its new values.
 
 import asyncio
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from botocore.exceptions import ClientError
 from mcp.shared.exceptions import MCPError
@@ -78,7 +78,7 @@ def confirmation_lines(
 
 
 class CustomerAccountWriter:
-    """Creation of customer accounts with the Selling API, after both validations."""
+    """Writes of customer accounts with the Selling API: creation and update."""
 
     def __init__(self, selling: "PartnerCentralSellingAPIClient", catalog: str) -> None:
         self._selling = selling
@@ -90,6 +90,37 @@ class CustomerAccountWriter:
             **payload.request(self.catalog), ClientToken=payload.client_token
         )
         return str(response["Id"])
+
+    def update(self, account: Ref, values: Mapping[str, str]) -> bool:
+        """Set ``name``, ``website`` or ``country`` of an account, and keep the rest.
+
+        Return ``False`` if the account changed between the reading and the write: the next
+        run reads it again.
+        """
+        key = {"Catalog": self.catalog, "Identifier": account.id}
+        current: dict[str, Any] = dict(self._selling.get_customer_account(**key))
+        details = {k: v for k, v in (current.get("Account") or {}).items() if v}
+        if "name" in values:
+            details["CompanyName"] = values["name"]
+        if "website" in values:
+            details["WebsiteUrl"] = values["website"]
+            details.pop("Domain", None)  # it named the previous website
+        if "country" in values:
+            details["Address"] = {"CountryCode": values["country"]}
+        request: dict[str, Any] = {
+            **key,
+            "Account": details,
+            "LastModifiedDate": current.get("LastModifiedDate") or current["CreatedDate"],
+        }
+        if current.get("PartnerAccountIdentifier"):
+            request["PartnerAccountIdentifier"] = current["PartnerAccountIdentifier"]
+        try:
+            self._selling.update_customer_account(**request)
+        except ClientError as error:
+            if error.response["Error"]["Code"] == "ConflictException":
+                return False
+            raise
+        return True
 
 
 def _by_action(

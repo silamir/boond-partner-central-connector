@@ -69,6 +69,12 @@ class Settings:
     """Companies per batch: one Boond action validates them all."""
     push_batches_per_run: int = 5
     """New batches proposed by one run, at most."""
+    push_automatic: bool = False
+    """Create and update the customer accounts with no human validation
+    (``boond_partner_central.account_sync``) instead of proposing batches. The partner's own
+    decision, for customer accounts only."""
+    push_creations_per_run: int = 500
+    """Customer accounts created by one automatic run, at most; the next run goes on."""
     texts: Texts = DEFAULT_TEXTS
     """Name of the agent, Boond flags and texts of the Boond actions. Give the same ones to
     ``BoondReviewQueue`` and ``partner_central_agent``."""

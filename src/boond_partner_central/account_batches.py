@@ -147,24 +147,35 @@ def batch_lines(
     ]
 
 
-async def companies_in_states(
-    client: ToolCaller, states: Iterable[int], flag: int | None
-) -> list[Ref]:
-    """Boond companies in ``states`` (and carrying ``flag``, if set), all pages."""
-    query: dict[str, Any] = {"states": list(states), "fields": ["name"], "pageSize": PAGE_SIZE}
+async def company_rows(
+    client: ToolCaller, states: Iterable[int], flag: int | None, fields: list[str], size: int
+) -> list[str]:
+    """Pages of the companies in ``states`` (and carrying ``flag``, if set), as Boond text."""
+    query: dict[str, Any] = {"states": list(states), "fields": fields, "pageSize": size}
     if flag is not None:
         query["flags"] = [flag]
-    found: dict[str, Ref] = {}
+    pages: list[str] = []
+    found: set[str] = set()
     for page in range(1, MAX_PAGES + 1):
         text = await call(client, "boond_companies_search", {**query, "page": page})
         if _TRUNCATED in text:
             raise BoondReadError("boond_companies_search : page tronquée")
         ids = _ROW.findall(text)
-        found.update((ident, boond("company", ident)) for ident in ids)
+        found.update(ids)
+        pages.append(text)
         total = _TOTAL.search(text)
-        if len(ids) < PAGE_SIZE or total is None or len(found) >= int(total.group(1)):
+        if len(ids) < size or total is None or len(found) >= int(total.group(1)):
             break
-    return list(found.values())
+    return pages
+
+
+async def companies_in_states(
+    client: ToolCaller, states: Iterable[int], flag: int | None
+) -> list[Ref]:
+    """Boond companies in ``states`` (and carrying ``flag``, if set), all pages."""
+    pages = await company_rows(client, states, flag, ["name"], PAGE_SIZE)
+    idents = dict.fromkeys(ident for text in pages for ident in _ROW.findall(text))
+    return [boond("company", ident) for ident in idents]
 
 
 @dataclass(frozen=True)

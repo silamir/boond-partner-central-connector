@@ -74,8 +74,12 @@ def map_tools(maps: AccountMaps) -> list[BetaAsyncFunctionTool[Any]]:
         enrichment_updates liste les notes d'enrichissement AWS des 7 derniers jours
         (premier enrichissement ou évolution), status_changes les changements de
         statut de la même période (before, after) ; since date le statut de chaque
-        société. La prochaine action est calculée par
-        des règles fixes.
+        société. account_issues compte, par motif, les comptes clients Partner Central à
+        vérifier : same_company (doublon probable dans Boond, non créé), aws_duplicate
+        (à fusionner dans Partner Central), aws_unknown (inconnu d'AWS), different
+        (valeurs différentes), out_of_scope, refused ; leur liste est dans le rapport
+        markdown. Dans une synthèse, en donner seulement le nombre. La prochaine action
+        est calculée par des règles fixes.
 
         Args:
             output: json pour analyser la carte ; markdown pour le rapport prêt à

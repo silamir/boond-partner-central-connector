@@ -4,7 +4,9 @@
 Boond last received: AWS does not always change the modification date of an account when it
 enriches it, so that date cannot say what changed. An account linked to a Boond company, by
 its partner identifier (``Settings.account_prefix``) or by a written link, gets a dated note on
-that company the first time AWS has matched it: what AWS knows of the customer. Afterwards, a
+that company the first time AWS has recognized it: what AWS knows of the customer, with the
+co-sell under way and the next step when the caller gives the account map (``Cosell``). A company
+gets one summary, whatever its number of accounts. Afterwards, a
 new dated note is posted only when a tracked value changes (``CustomerAccount.tracked``: AWS
 status, account planning, scores, programs, category, segment); it starts with what changed.
 An account still ``PENDING`` waits for the next run.
@@ -71,6 +73,16 @@ def lead_tracked(enrichment: Enrichment) -> dict[str, Any]:
     }
 
 
+@dataclass(frozen=True)
+class Cosell:
+    """Co-sell under way with a customer, for its summary: taken from the account map."""
+
+    opportunities: tuple[str, ...] = ()
+    """Open ACE opportunities, each with its stage."""
+    leads: tuple[str, ...] = ()
+    next_action: str = ""
+
+
 @dataclass
 class EnrichmentNotes:
     """What a run did with the AWS enrichment."""
@@ -86,6 +98,10 @@ class EnrichmentNotes:
     """Accounts with no Boond company in scope."""
     pending: int = 0
     """Accounts that AWS is still matching."""
+    unknown: int = 0
+    """Accounts that AWS did not recognize: nothing to tell about the customer yet."""
+    secondary: int = 0
+    """Other accounts of a company already summarized."""
     failed: list[str] = field(default_factory=list)
     """Notes refused by Boond: tried again by the next run."""
     more: bool = False
@@ -123,6 +139,8 @@ class _Tracker:
     queue: BoondReviewQueue
     validator: Ref | None
     max_notes: int
+    cosell: Mapping[Ref, Cosell] | None = None
+    """Co-sell of each company; none: the note only tells the customer account."""
     today: date = field(default_factory=_today)
     done: EnrichmentNotes = field(default_factory=EnrichmentNotes)
 
@@ -138,6 +156,12 @@ class _Tracker:
             self.done.more = True
         return False
 
+    def heading(self, reading: Reading, previous: Snapshot | None) -> str:
+        texts = self.queue.texts
+        if self.cosell is None or reading.ref.kind != "account":
+            return texts.enrichment_changed if previous else texts.enrichment_first
+        return texts.summary_changed if previous else texts.summary_first
+
     async def note(
         self, reading: Reading, title: str, body: list[str], previous: Snapshot | None
     ) -> None:
@@ -147,7 +171,7 @@ class _Tracker:
             return
         found = [] if previous is None else changes(previous.tracked, reading.tracked)
         texts = self.queue.texts
-        heading = texts.enrichment_changed if previous else texts.enrichment_first
+        heading = self.heading(reading, previous)
         lines = [
             texts.fill(heading, date=f"{self.today:%d/%m/%Y}"),
             texts.fill(texts.enrichment_company, company=reading.company.id, title=title),
@@ -204,18 +228,42 @@ def _promise(account: CustomerAccount, texts: Texts) -> list[str]:
     return [texts.fill(texts.enrichment_promising, reasons=reasons)]
 
 
+def _cosell_lines(cosell: Cosell, texts: Texts) -> list[str]:
+    """Opportunities and leads under way, then what to do next."""
+    found = [
+        (texts.summary_opportunities, ", ".join(cosell.opportunities)),
+        (texts.summary_leads, ", ".join(cosell.leads)),
+    ]
+    lines = [texts.fill(template, value=value) for template, value in found if value]
+    if cosell.next_action:
+        lines += ["", texts.fill(texts.summary_next, action=cosell.next_action)]
+    return lines
+
+
 async def _account(
     tracker: _Tracker, account: CustomerAccount, company: Ref, previous: Snapshot | None
 ) -> None:
     """Note an enriched account of ``company`` if its tracked values changed."""
     tracked = account.tracked()
+    texts = tracker.queue.texts
+    body = account.lines()[1:] + _promise(account, texts)
+    if tracker.cosell is not None:
+        cosell = tracker.cosell.get(company, Cosell())
+        if cosell.opportunities:  # left out when empty: nothing changes for past snapshots
+            tracked["opportunities"] = sorted(cosell.opportunities)
+        scores = account.enrichment.solution_score or account.enrichment.marketplace_score
+        body = [
+            texts.fill(texts.summary_known, value=account.company),
+            *body,
+            *([texts.fill(texts.summary_scores)] if scores else []),
+            *_cosell_lines(cosell, texts),
+        ]
     if tracker.unchanged(previous, tracked) or tracker.done.more:
         return
-    texts = tracker.queue.texts
     await tracker.note(
         Reading(account.ref, company, tracked, account.version),
         texts.fill(texts.enrichment_account, account=account.ref.id),
-        account.lines()[1:] + _promise(account, texts),
+        body,
         previous,
     )
 
@@ -227,15 +275,25 @@ async def _accounts(
     scope: frozenset[Ref] | None,
     known: Mapping[Ref, Snapshot],
 ) -> None:
+    by_company: dict[Ref, list[CustomerAccount]] = {}
     for summary in await asyncio.to_thread(reader.list_customer_accounts):
         account = CustomerAccount.from_payload(summary)
         company = await _account_company(tracker, account, settings.account_prefix)
         if company is None or not _in_scope(company, scope):
             tracker.done.unlinked += 1
-        elif account.status == EnrichmentStatus.PENDING:
-            tracker.done.pending += 1
         else:
-            await _account(tracker, account, company, known.get(account.ref))
+            by_company.setdefault(company, []).append(account)
+    for company, accounts in by_company.items():
+        # One summary per company: the account already told, else the one AWS recognized.
+        account = min(accounts, key=lambda a: (a.ref not in known, not a.enriched, a.ref.id))
+        tracker.done.secondary += len(accounts) - 1
+        previous = known.get(account.ref)
+        if account.status == EnrichmentStatus.PENDING:
+            tracker.done.pending += 1
+        elif previous is None and not account.enriched:
+            tracker.done.unknown += 1  # listed in the account map, not on the customer
+        else:
+            await _account(tracker, account, company, previous)
 
 
 async def _lead(
@@ -283,13 +341,17 @@ async def note_enrichment(
     reader: PartnerCentralReader,
     settings: Settings,
     validator: Ref | None,
+    cosell: Mapping[Ref, Cosell] | None = None,
 ) -> EnrichmentNotes:
     """Note in Boond the AWS enrichment of the customer accounts and leads, and its changes.
 
+    ``cosell`` (``account_map.cosell_by_company``) makes the note of an account the summary of
+    what AWS knows about the customer: opportunities, leads and next step included.
     At most ``Settings.enrichment_notes_per_run`` notes; the next run posts the others.
     """
     snapshots = EnrichmentSnapshots(store.table)
-    tracker = _Tracker(snapshots, store, queue, validator, settings.enrichment_notes_per_run)
+    most = settings.enrichment_notes_per_run
+    tracker = _Tracker(snapshots, store, queue, validator, most, cosell)
     scope = await _scope(queue, settings)
     known = await asyncio.to_thread(snapshots.all)
     await _accounts(tracker, reader, settings, scope, known)

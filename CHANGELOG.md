@@ -16,6 +16,25 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+### Ajouté
+
+- Mappage automatique des comptes clients (`Settings.push_automatic`,
+  `account_sync`) : chaque run crée les comptes clients manquants et reporte les
+  changements de nom, de site web et de pays faits dans Boond, sans validation
+  humaine, avec un compte rendu dans Boond. Désactivé par défaut. Les doublons
+  probables sont retenus et rien n'est supprimé.
+- `plan_accounts` : ce que ce mappage ferait, sans rien écrire.
+- Carte des comptes : liste des comptes clients à vérifier (doublons, inconnus
+  d'AWS, valeurs différentes, hors périmètre, refusés), avec l'action attendue.
+- `note_enrichment` accepte le co-sell de chaque société
+  (`account_map.cosell_by_company`) : la note devient le résumé de ce qu'AWS sait
+  du client, avec ses opportunités, ses prospects et la prochaine étape.
+
+### Modifié
+
+- Un client inconnu d'AWS n'a plus de note dans Boond, et une société n'en a
+  qu'une, même avec plusieurs comptes clients.
+
 ## [0.6.1](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.6.1) - 2026-12-29
 
 ### Corrigé

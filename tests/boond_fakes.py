@@ -373,7 +373,10 @@ class FakeBoond:
             return result("Aucun(e) company trouvé(e).")
         page, size = arguments["page"], arguments["pageSize"]
         chunk = ids[(page - 1) * size : page * size]
-        lines = [f"[#{i}] | name: {self.companies[i]['name']}" for i in chunk]
+        lines = []
+        for i in chunk:
+            values = [f"{f}: {self.companies[i].get(f, 'null')}" for f in arguments["fields"]]
+            lines.append(" | ".join([f"[#{i}]", *values]))
         return result("\n".join([f"Total: {len(ids)} company(s)", "", *lines]))
 
     def _boond_contacts_search(self, arguments: dict[str, Any]) -> CallToolResult:
