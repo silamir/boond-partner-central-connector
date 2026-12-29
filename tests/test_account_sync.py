@@ -84,6 +84,14 @@ class PartnerCentral:
         return {}
 
 
+@pytest.fixture(autouse=True)
+def waits(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Waits between two writes, not slept."""
+    found: list[float] = []
+    monkeypatch.setattr("boond_partner_central.account_sync.time.sleep", found.append)
+    return found
+
+
 @pytest.fixture
 def api() -> FakeBoond:
     found = FakeBoond()
@@ -157,6 +165,15 @@ def test_missing_clients_are_created_once_with_a_report(api: FakeBoond, table: "
     again = sync(api, pc, table)
     assert (again.created, again.updated, again.reported) == ([], [], False)
     assert (len(pc.tokens), pc.updates) == (2, [])
+
+
+def test_writes_follow_the_rate_of_partner_central(
+    api: FakeBoond, table: "Table", waits: list[float]
+) -> None:
+    done = sync(api, PartnerCentral(customer_account()), table)
+    assert (len(done.updated), len(done.created)) == (1, 2)
+    assert waits[0] == 0  # nothing to wait for before the first write
+    assert len(waits) == 3 and all(0.5 < wait <= 1 for wait in waits[1:])
 
 
 def test_the_plan_writes_nothing(api: FakeBoond, table: "Table") -> None:
