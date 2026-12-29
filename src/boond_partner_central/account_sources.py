@@ -27,6 +27,7 @@ from boond_partner_central.hygiene import OPEN_ACE_STAGES, AceSide
 from boond_partner_central.leads import Lead, version_of
 from boond_partner_central.mappings import (
     Action,
+    Link,
     MappingStore,
     Ref,
     State,
@@ -260,12 +261,11 @@ def customer_facts(summary: Mapping[str, Any]) -> CompanyFacts:
 
 async def _ace_signal(
     summary: Mapping[str, Any],
-    store: MappingStore,
+    side: AceSide,
+    links: Sequence[Link],
     companies: Companies,
     opportunities: Mapping[Ref, BoondOpportunity],
 ) -> AceSignal | None:
-    side = AceSide.from_summary(summary)
-    links = await asyncio.to_thread(store.links_of, side.ref)
     for link in links:
         company = await companies.of_opportunity(link.boond, opportunities)
         if company is not None:
@@ -282,10 +282,21 @@ async def ace_signals(
     companies: Companies,
     opportunities: Mapping[Ref, BoondOpportunity],
 ) -> tuple[list[AceSignal], int]:
-    """Open ACE opportunities and their company; number of those without a company."""
-    opened = [summary for summary in summaries if AceSide.from_summary(summary).is_open]
+    """Active ACE opportunities and their company; number of those without a company.
+
+    Left out: the closed ones, and those AWS rejected that no Boond object is linked to.
+    """
+    sides = [(summary, AceSide.from_summary(summary)) for summary in summaries]
+    opened = [(summary, side) for summary, side in sides if side.is_open]
+    links = await asyncio.gather(
+        *(asyncio.to_thread(store.links_of, side.ref) for _, side in opened)
+    )
     found = await asyncio.gather(
-        *(_ace_signal(summary, store, companies, opportunities) for summary in opened)
+        *(
+            _ace_signal(summary, side, linked, companies, opportunities)
+            for (summary, side), linked in zip(opened, links, strict=True)
+            if side.is_active(linked=bool(linked))
+        )
     )
     signals = [signal for signal in found if signal is not None]
     return signals, len(found) - len(signals)

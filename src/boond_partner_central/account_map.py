@@ -4,7 +4,8 @@ Each Boond company in scope gets a co-sell status and a next action, from
 fixed rules (not from Claude). The first status that applies wins:
 
 1. ``active_co_sell``: an open ACE opportunity is linked (table) to one of
-    its Boond opportunities, or its customer is most likely this company;
+    its Boond opportunities, or its customer is most likely this company (then
+    only if AWS did not reject it);
 2. ``to_register``: an open Boond opportunity carries the AWS tool
     (``Settings.aws_tool``, "aws" by default) without being declared in ACE
     (same rule as ``ace_candidates``, plus the declarations validated and not

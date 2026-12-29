@@ -147,6 +147,28 @@ def link(table: "Table", source: Any, target: Any, action: Action) -> None:
     store.mark_written(subject, "v1", target)
 
 
+def test_a_rejected_opportunity_counts_only_if_linked(
+    boond_api: FakeBoond, reader: MapReader, table: "Table"
+) -> None:
+    before = build(boond_api, reader, table)
+    for summary in reader.opportunities:
+        summary["LifeCycle"]["ReviewStatus"] = "Rejected"
+    found = build(boond_api, reader, table)
+    brisach = by_name(found)["Brisach Santé"]
+    assert (brisach.status, brisach.ace) == (Status.TO_REGISTER, ())
+    # O3 has no Boond company: once rejected, it is no longer counted either.
+    assert before.unmapped != found.unmapped
+
+    link(
+        table,
+        boond("opportunity", 2987),
+        partner_central("opportunity", "O1"),
+        Action.OPPORTUNITY_TO_ACE,
+    )
+    brisach = by_name(build(boond_api, reader, table))["Brisach Santé"]
+    assert (brisach.status, brisach.ace) == (Status.ACTIVE_CO_SELL, ("O1",))
+
+
 def test_demo_map_classifies_each_demo_company(
     boond_api: FakeBoond, reader: MapReader, table: "Table"
 ) -> None:

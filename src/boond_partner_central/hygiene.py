@@ -22,7 +22,8 @@ Gaps found on a pair:
     This gap is information: no fix is derived from it.
 
 An open opportunity is **dormant** when it has not changed for
-``DORMANT_AFTER``, on either side.
+``DORMANT_AFTER``, on either side. One that AWS rejected keeps an open stage in ACE:
+without a Boond link, it is over and nothing is reported about it.
 """
 
 import asyncio
@@ -51,6 +52,9 @@ DORMANT_AFTER: Final = timedelta(days=30)
 OPEN_ACE_STAGES: Final = frozenset(
     {"Prospect", "Qualified", "Technical Validation", "Business Validation", "Committed"}
 )
+
+REJECTED: Final = "Rejected"
+"""ACE review status of an opportunity refused by AWS; its stage stays as it was."""
 
 STATES_DICTIONARY: Final = "setting.state.opportunity"
 CURRENCY_DICTIONARY: Final = "setting.currency"
@@ -88,6 +92,8 @@ class AceSide:
     updated: datetime | None
     currency: str | None = None
     """Currency of the spend; none if it is missing or if there are several."""
+    rejected: bool = False
+    """Refused by AWS, whatever the stage."""
 
     @classmethod
     def from_summary(cls, summary: Mapping[str, Any]) -> "AceSide":
@@ -103,11 +109,16 @@ class AceSide:
             monthly_spend=sum(amounts) if amounts else None,
             updated=_instant(summary.get("LastModifiedDate")),
             currency=(currencies.pop() or None) if len(currencies) == 1 else None,
+            rejected=life_cycle.get("ReviewStatus") == REJECTED,
         )
 
     @property
     def is_open(self) -> bool:
         return self.stage in OPEN_ACE_STAGES
+
+    def is_active(self, *, linked: bool) -> bool:
+        """Open, and still worth following: a rejected one only if Boond holds it (``linked``)."""
+        return self.is_open and (linked or not self.rejected)
 
 
 @dataclass(frozen=True)
@@ -268,7 +279,7 @@ async def review_pipeline(
         if not linked:
             gaps = (
                 [Gap("dormant", None, _iso(ace.updated))]
-                if ace.is_open and dormant(ace.updated, now)
+                if ace.is_active(linked=False) and dormant(ace.updated, now)
                 else []
             )
             reviews.append(PairReview(ace, None, gaps))
