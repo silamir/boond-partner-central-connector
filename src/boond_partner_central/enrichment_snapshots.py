@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, Final
 from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 
+from boond_partner_central.aws_labels import SEGMENTS, in_words
 from boond_partner_central.mappings import BY_PARTNER_CENTRAL_INDEX, PARTITION_KEY, SORT_KEY, Ref
 
 if TYPE_CHECKING:
@@ -58,6 +59,8 @@ def changes(previous: Mapping[str, Any], current: Mapping[str, Any]) -> list[str
     for key, label in LABELS.items():
         before, after = _shown(previous.get(key)), _shown(current.get(key))
         if before != after:
+            if key == "segment":
+                before, after = in_words(SEGMENTS, before), in_words(SEGMENTS, after)
             lines.append(f"{label} : {before or '—'} → {after or '—'}")
     old, new = set(previous.get("programs") or []), set(current.get("programs") or [])
     lines += [f"Nouveau programme éligible : {program}" for program in sorted(new - old)]

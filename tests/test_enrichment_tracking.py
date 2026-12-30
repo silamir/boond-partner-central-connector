@@ -122,8 +122,8 @@ def test_the_first_enrichment_of_an_account_is_noted_on_its_company(table: "Tabl
         "Plan de compte avec AWS : éligible",
         "Scores AWS : solution High",
         "Catégorie de solution : Data & Analytics",
-        "Profil du compte : Manufacturing, SMB",
-        "Géographie : EMEA, France",
+        "Profil du compte : Manufacturing, PME",
+        "Zone AWS : Europe, Moyen-Orient et Afrique, France",
         "AWS juge ce compte prometteur (éligible au plan de compte avec AWS, score de solution "
         "High) : une piste de co-sell à ouvrir.",
         "",
@@ -377,7 +377,7 @@ def test_change_lines_name_old_and_new_values() -> None:
     after = {"status": "client reconnu par AWS", "programs": ["B", "C"], "segment": "SMB"}
     assert changes(before, after) == [
         "Statut AWS : client inconnu d'AWS → client reconnu par AWS",
-        "Segment : — → SMB",
+        "Segment : — → PME",
         "Nouveau programme éligible : C",
         "N'est plus éligible au programme : A",
     ]

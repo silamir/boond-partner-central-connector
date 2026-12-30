@@ -38,8 +38,8 @@ def test_an_enriched_account_is_read_from_a_search_summary() -> None:
         "Scores AWS : solution High",
         "Programmes éligibles : Partner Greenfield Program (PGP)",
         "Catégorie de solution : Data & Analytics",
-        "Profil du compte : Manufacturing, SMB",
-        "Géographie : EMEA, France",
+        "Profil du compte : Manufacturing, PME",
+        "Zone AWS : Europe, Moyen-Orient et Afrique, France",
     ]
     assert account.tracked() == {
         "status": "client reconnu par AWS",
