@@ -16,6 +16,21 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+## [0.9.0](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.9.0) - 2026-12-30
+
+### Modifié
+
+- Notes Boond lisibles sans connaître les codes d'AWS : segment, organisation
+  commerciale, pays et canal de contact sont écrits en clair. Un code inconnu reste
+  tel quel. La ligne « Géographie » devient « Zone AWS ». La table garde les codes :
+  aucune note n'est reposée pour un libellé.
+
+### Sécurité
+
+- Un titre ou une description Boond qui contient un TJM, un tarif chiffré, une marge
+  ou un prix d'achat ne part plus chez AWS : le brouillon ACE et le prospect sont
+  bloqués, et le commercial sait quel champ corriger dans Boond.
+
 ## [0.8.0](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.8.0) - 2026-12-29
 
 ### Ajouté
