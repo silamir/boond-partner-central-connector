@@ -616,6 +616,10 @@ COMPLETE = BoondFacts(
             "nom de la société de 120 caractères au plus",
         ),
         ({"title": ""}, "titre de l'opportunité"),
+        (
+            {"title": "Data engineer, TJM 450 €"},
+            "titre de l'opportunité sans prix (TJM, tarif, marge)",
+        ),
         ({"contact": None}, "contact de l'opportunité"),
         (
             {"contact": Contact("L" * 81, "Fictive", "l@gypaete.example", "DSI")},

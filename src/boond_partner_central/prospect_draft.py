@@ -31,6 +31,7 @@ from boond_partner_central.ace_draft import (
 from boond_partner_central.fields import field_lines
 from boond_partner_central.mappings import Ref, boond
 from boond_partner_central.matching import CompanyFacts
+from boond_partner_central.prices import mentions_price
 
 SOURCE_NAME: Final = "BoondManager"
 SOURCE_TYPE: Final = "Partner"
@@ -55,6 +56,8 @@ def prospect_problems(facts: BoondFacts) -> list[str]:
         found.append(f"nom de la société de {MAX_NAME} caractères au plus")
     if not facts.title:
         found.append("titre de l'opportunité")
+    elif mentions_price(facts.title):
+        found.append("titre de l'opportunité sans prix (TJM, tarif, marge)")
     return [*found, *_contact_problems(facts.contact)]
 
 

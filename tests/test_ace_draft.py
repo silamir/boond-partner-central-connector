@@ -125,6 +125,11 @@ def test_the_seller_sees_every_field_but_the_catalog() -> None:
         (with_facts(title=""), "titre de l'opportunité Boond manquant"),
         (with_facts(title="x" * 256), "titre de l'opportunité Boond trop long"),
         (with_facts(description="Trop court."), "description de l'opportunité Boond trop courte"),
+        (
+            with_facts(description="Data engineer pour le lakehouse. TJM de vente : 450 €"),
+            "description de l'opportunité Boond : contient un prix",
+        ),
+        (with_facts(title="Data engineer, TJM 450"), "titre de l'opportunité Boond : contient"),
         (with_facts(closing_date=""), "date de clôture visée manquante"),
         (with_facts(closing_date="15/03/2027"), "date de clôture visée illisible"),
         (with_facts(closing_date="2026-12-01"), "date de clôture visée passée (2026-12-01)"),
