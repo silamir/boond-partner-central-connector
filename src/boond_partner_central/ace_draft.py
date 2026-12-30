@@ -28,6 +28,7 @@ import botocore.session
 from boond_partner_central.boond_records import attribute, read_record, related
 from boond_partner_central.fields import field_lines
 from boond_partner_central.mappings import Ref, boond
+from boond_partner_central.prices import price_problems
 from boond_partner_central.review_queue import ToolCaller
 
 CURRENCY: Final = "USD"
@@ -312,6 +313,7 @@ class AceDraft:
                 "description de l'opportunité Boond trop courte (20 caractères au moins) : "
                 "le problème métier du client est obligatoire dans ACE"
             )
+        found.extend(price_problems(facts.title, facts.description))
         found.extend(_closing_problems(facts.closing_date, today))
         return found
 
