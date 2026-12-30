@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Final
 
+from boond_partner_central.aws_labels import COUNTRY_NAMES, SEGMENTS, ZONES, in_words
 from boond_partner_central.mappings import Ref, boond, partner_central
 from boond_partner_central.matching import CompanyFacts
 
@@ -153,9 +154,17 @@ class AccountEnrichment:
             f"Catégorie de solution : {category}" if category else "",
             _joined(
                 "Profil du compte",
-                [self.industry, self.sub_industry, self.segment, self.company_size],
+                [
+                    self.industry,
+                    self.sub_industry,
+                    in_words(SEGMENTS, self.segment),
+                    self.company_size,
+                ],
             ),
-            _joined("Géographie", [self.geo, self.country]),
+            _joined(
+                "Zone AWS",
+                [in_words(ZONES, self.geo), in_words(COUNTRY_NAMES, self.country)],
+            ),
         ]
         return [line for line in lines if line] or ["Enrichissement AWS : aucun pour ce compte"]
 

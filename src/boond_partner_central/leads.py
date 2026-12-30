@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Final
 
+from boond_partner_central.aws_labels import CHANNELS, SEGMENTS, in_words
 from boond_partner_central.mappings import (
     Action,
     MappingStore,
@@ -150,9 +151,11 @@ class Enrichment:
             f"Catégorie de solution : {self.solution_category}" if self.solution_category else "",
             _joined(
                 "Profil du compte",
-                [self.segment, self.company_size, self.sub_industry],
+                [in_words(SEGMENTS, self.segment), self.company_size, self.sub_industry],
             ),
-            f"Canal recommandé par AWS : {self.channel}" if self.channel else "",
+            f"Canal recommandé par AWS : {in_words(CHANNELS, self.channel)}"
+            if self.channel
+            else "",
             f"Créneaux de contact : {', '.join(self.windows)}" if self.windows else "",
         ]
         return [line for line in lines if line] or ["Enrichissement AWS : aucun pour ce lead"]
