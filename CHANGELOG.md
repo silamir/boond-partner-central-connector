@@ -16,6 +16,8 @@ Les sections suivantes sont utilisées :
 
 ## [Non publié]
 
+## [0.9.0](https://github.com/silamir/boond-partner-central-connector/releases/tag/v0.9.0) - 2026-12-30
+
 ### Modifié
 
 - Notes Boond lisibles sans connaître les codes d'AWS : segment, organisation
